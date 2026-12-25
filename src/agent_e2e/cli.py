@@ -24,6 +24,14 @@ def parse_args(argv=None):
     explore.add_argument("url", help="Authorized HTTP(S) origin")
     explore.add_argument("--out", type=Path, default=Path("artifacts/explore"))
     explore.add_argument("--session", default="agent-e2e")
+    author_cmd = commands.add_parser(
+        "author", help="Generate and validate one Python/YAML case from criteria"
+    )
+    author_cmd.add_argument("criteria")
+    author_cmd.add_argument("--out", type=Path, default=Path("cases"))
+    author_cmd.add_argument("--db", type=Path)
+    author_cmd.add_argument("--snapshot", type=Path)
+    author_cmd.add_argument("--model", default=None)
     seed = commands.add_parser("seed", help="Copy the original test and plan into a new folder")
     seed.add_argument("folder", type=Path)
     run = commands.add_parser("run", help="Run tests and build a portable evidence report")
@@ -166,6 +174,22 @@ def main(argv=None) -> int:
 
             path = explore(args.url, args.out, args.session)
             print(f"Exploration transcript · {path}")
+            return 0
+        if args.action == "author":
+            from .author import author
+            from .providers import OpenAICompatible
+
+            client, model = OpenAICompatible.from_env("generation")
+            if args.model:
+                model = args.model
+            snapshot = args.snapshot.read_text(encoding="utf-8") if args.snapshot else ""
+            py, yaml, evidence = author(args.criteria, args.out, client, model, snapshot, args.db)
+            print(
+                json.dumps(
+                    {"python": str(py), "yaml": str(yaml), "sources": len(evidence)},
+                    ensure_ascii=False,
+                )
+            )
             return 0
         if args.action == "jenkins":
             from .jenkins import Jenkins
