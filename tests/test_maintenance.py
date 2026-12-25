@@ -8,7 +8,7 @@ from agent_e2e.cli import main, parse_args
 from agent_e2e.guard import verdict
 from agent_e2e.maintenance import suggest, verify_edit
 from agent_e2e.runner import DEMO
-from agent_e2e.shards import inspect_group, partition, prepare
+from agent_e2e.shards import Case, _expects_fixture, inspect_group, partition, prepare
 from tools.local_model import propose
 
 
@@ -35,6 +35,25 @@ def test_incomplete_group(tmp_path, exit_code, count, status):
     record = {"status": status, "plan": {"id": case.key}, "ops": [], "signals": []}
     data = {"attempts": [{"cases": [record] * count}], "exits": [exit_code]}
     assert inspect_group([case], data, "group")[0]["status"] == "blocked"
+
+
+def test_fixture_detection_uses_parameters_and_yaml_declaration(tmp_path):
+    test = tmp_path / "test_order.py"
+    test.with_suffix(".yaml").write_text(
+        "id: FIX-01\ntitle: Fixture use\nsteps: [{id: check, text: Check}]\n",
+        encoding="utf-8",
+    )
+    test.write_text(
+        "import pytest\n\n"
+        "@pytest.mark.parametrize('qty', [1])\n"
+        "def test_plain(ui, qty):\n"
+        "    pass\n",
+        encoding="utf-8",
+    )
+    plain = Case(test, "FIX-01", "Fixture use", "checkout")
+    assert not _expects_fixture(plain)
+    test.write_text("def test_order(ui, make_order):\n    pass\n", encoding="utf-8")
+    assert _expects_fixture(plain)
 
 
 def test_custom_cleanup_without_fixture_signals_is_unknown_and_blocked(tmp_path):

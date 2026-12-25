@@ -58,6 +58,9 @@ def parse_args(argv=None):
         default=1,
         help="Bounded rewrite attempts after a verification failure (0-2)",
     )
+    fake_author.add_argument(
+        "--writeback", type=Path, help="Record local requirement status JSON here"
+    )
     fake_author.add_argument("--variant", choices=VARIANTS, default="base")
     seed = commands.add_parser("seed", help="Copy the original test and plan into a new folder")
     seed.add_argument("folder", type=Path)
@@ -243,6 +246,24 @@ def main(argv=None) -> int:
                 verify=verify,
                 retries=args.verify_retries if args.verify else 0,
             )
+            writeback = getattr(args, "writeback", None)
+            if requirement is not None and writeback:
+                from .requirements import LocalRequirementStatus
+
+                if verification is None:
+                    status = "authored"
+                elif verification["ok"]:
+                    status = "automated"
+                else:
+                    status = "failed"
+                LocalRequirementStatus(writeback).record(
+                    requirement,
+                    status,
+                    case_python=str(py),
+                    case_yaml=str(yaml),
+                    generation_attempts=attempts,
+                    verified=bool(verification and verification["ok"]),
+                )
             result = {
                 "python": str(py),
                 "yaml": str(yaml),

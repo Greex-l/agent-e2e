@@ -121,19 +121,31 @@ def test_author_requires_ordered_yaml_steps_and_rejects_page_objects():
 
 
 def test_author_from_requirement_keeps_key_and_title(tmp_path):
+    requirement = Requirement(
+        "PRINT-04",
+        "Check the print total",
+        "discount total",
+        "catalog",
+        "High",
+        ("Open and check",),
+    )
+
     class Provider:
         def get(self, key=None):
             assert key is None
-            return Requirement("PRINT-04", "Check the print total", "discount total")
+            return requirement
 
     class Client:
         def chat(self, messages, model):
-            assert "PRINT-04" in messages[1]["content"]
-            assert "Check the print total" in messages[1]["content"]
+            payload = messages[1]["content"]
+            assert "PRINT-04" in payload and "Check the print total" in payload
+            assert "test_steps" in payload
             return json.dumps(GOOD)
 
     py, yaml, _ = author_from_requirement(Provider(), None, tmp_path, Client(), "demo")
     assert py.is_file() and yaml.is_file()
+    saved = yaml.read_text(encoding="utf-8")
+    assert "requirement:" in saved and "test_steps:" in saved and "catalog" in saved
 
     class WrongClient:
         def chat(self, messages, model):
@@ -141,6 +153,20 @@ def test_author_from_requirement_keeps_key_and_title(tmp_path):
 
     with pytest.raises(ValueError, match="requirement"):
         author_from_requirement(Provider(), None, tmp_path / "other", WrongClient(), "demo")
+
+    class StepMismatchProvider:
+        def get(self, key=None):
+            return Requirement(
+                "PRINT-04",
+                "Check the print total",
+                "discount total",
+                test_steps=("One", "Two"),
+            )
+
+    with pytest.raises(ValueError, match="test steps"):
+        author_from_requirement(
+            StepMismatchProvider(), None, tmp_path / "mismatch", Client(), "demo"
+        )
 
 
 def test_author_uses_injected_knowledge_provider(tmp_path):

@@ -1,5 +1,6 @@
 """Materialize a disposable suite and balance independent case files over browser processes."""
 
+import ast
 import json
 import shutil
 import time
@@ -24,16 +25,50 @@ class Case:
     feature: str
 
 
+def _fixture_parameters(node: ast.FunctionDef) -> set[str]:
+    names = {arg.arg for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs}
+    names -= {"self", "cls", "ui", "page"}
+    for decorator in node.decorator_list:
+        if (
+            isinstance(decorator, ast.Call)
+            and isinstance(decorator.func, ast.Attribute)
+            and decorator.func.attr == "parametrize"
+            and decorator.args
+        ):
+            first = decorator.args[0]
+            if isinstance(first, ast.Constant) and isinstance(first.value, str):
+                names -= {item.strip() for item in first.value.split(",")}
+            elif isinstance(first, (ast.List, ast.Tuple)):
+                names -= {
+                    item.value
+                    for item in first.elts
+                    if isinstance(item, ast.Constant) and isinstance(item.value, str)
+                }
+    return names
+
+
 def _expects_fixture(case: Case) -> bool:
-    """Identify cases that promise owned data, without assuming a provider name."""
+    """Identify cases that declare or receive owned-data fixtures."""
     plan = load_plan(case.file.with_suffix(".yaml"))
     source = case.file.read_text(encoding="utf-8")
-    return bool(
+    if (
         plan.get("basket")
         or plan.get("fixture")
         or plan.get("data_factory")
         or "saved_basket" in source
         or "seed_" in source
+        or "getfixturevalue" in source
+    ):
+        return True
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return True
+    return any(
+        isinstance(node, ast.FunctionDef)
+        and node.name.startswith("test_")
+        and _fixture_parameters(node)
+        for node in ast.walk(tree)
     )
 
 

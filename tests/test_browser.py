@@ -22,6 +22,12 @@ def test_report_and_images(tmp_path):
     assert not any(
         "PAPER10" in (directory / e["after_dom"]).read_text(encoding="utf-8") for e in events
     )
+    for name in ("console.jsonl", "network.jsonl"):
+        assert (directory / name).is_file()
+    network = (directory / "network.jsonl").read_text(encoding="utf-8")
+    assert "127.0.0.1" not in network and "http://" not in network
+    network_rows = [json.loads(line) for line in network.splitlines()]
+    assert network_rows and all(row["kind"] in {"http", "requestfailed"} for row in network_rows)
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page()

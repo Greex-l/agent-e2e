@@ -60,10 +60,10 @@ accounts, providers, code or measurements.
 | Private capability | Public abstraction | Status | Boundary |
 | --- | --- | --- | --- |
 | Requirement and test-step source | `RequirementProvider`, `FakeRequirementProvider` | Interface abstraction / 仅提供接口抽象 | The fake provider reads local Markdown or JSON. No Jira connection is included |
-| Requirement to case archive and write-back | Reserved `CaseArchive` contract and local filesystem output | Private environment / 私有环境不公开 | The public flow writes a local pair. External status write-back stays private |
+| Requirement to case archive and write-back | Reserved `CaseArchive` contract, local pair output and `LocalRequirementStatus` | Simplified / 公开版简化 | `author-fake --writeback` records authored/automated/failed status in a local JSON file and preserves requirement key/title/test steps in the plan. External tracker write-back stays private |
 | Interactive Portal exploration | `explorer.py` | Simplified / 公开版简化 | The public explorer performs bounded `open`, `snapshot` and `close` commands. The private exploration state machine is described in [exploration design](exploration.md) only |
 | Multiple feature authoring | `author.py` plus one case per output folder | Simplified / 公开版简化 | The public command authors one case per invocation |
-| Environment, profile, tenant and authentication isolation | Loopback shop and `--base-url` validation | Private environment / 私有环境不公开 | No enterprise profiles, login systems or credentials are shipped |
+| Environment, profile, tenant and authentication isolation | Loopback shop and `--base-url` validation | Private environment / 私有环境不公开 | No enterprise profiles, login systems or credentials are shipped. See [environment design](environment.md) |
 | API data preparation and ownership | Reserved `DataFactory` contract and `api.seed_basket` | Simplified / 公开版简化 | The example owns a synthetic basket and verifies a 404 after deletion |
 | UI assertion and API setup separation | Scenario fixtures and browser assertions | Completely retained / 完整保留 | API responses cannot replace required UI checks |
 | Knowledge retrieval | `KnowledgeProvider`-shaped local index and optional embedding adapter | Simplified / 公开版简化 | The corpus is small and synthetic. Remote services are optional interfaces |
@@ -71,7 +71,7 @@ accounts, providers, code or measurements.
 | Locator repair guard and negative controls | `guard.py` and `bench.py` | Completely retained / 完整保留 | Business expected values remain outside the edit whitelist |
 | Flaky root-cause categories | Shard classification and blocked policy | Simplified / 公开版简化 | Locator, product, interaction, execution and fixture categories are synthetic examples |
 | Multi-worker suite execution | `shards.py` and LPT partitioning | Completely retained / 完整保留 | Workers run local browser processes and frozen suite copies |
-| Parent and child Jenkins jobs with aggregation | `jenkins.py` and count-only `Jenkinsfile` | Simplified / 公开版简化 | No private job names, agents or report services are included |
+| Parent and child Jenkins jobs with aggregation | `jenkins.py` and count-only `Jenkinsfile` | Simplified / 公开版简化 | No private job names, agents or report services are included. See [CI design](ci.md) |
 | Hour-scale session resume | Maintenance checkpoint JSON | Simplified / 公开版简化 | The public checkpoint is local and finite. No daemon or cross-session resume is shipped |
 | Bilingual report, backups and enterprise publishing | Offline HTML plus reserved `ReportPublisher` contract | Simplified / 公开版简化 | No external report publisher or private storage is connected |
 
@@ -101,7 +101,10 @@ A locator repair is useful only when the test still fails for the faulty price.
 
 Custom suite maintenance has a separate cleanup state. A row is `verified` only
 when setup and cleanup signals reconcile. A row with no fixture signals is
-`unknown`, and a mismatch is `failed`. Both states block a clean wave.
+`unknown`, and a mismatch is `failed`. Both states block a clean wave. A custom
+case expects owned cleanup when it declares `fixture`/`basket`/`data_factory` in
+its plan or its test function receives any fixture parameter besides `ui` or
+`page`; parametrized arguments are excluded from that check.
 
 Maintenance separates repairable locator issues from suspended product,
 environment or blocked issues. Each later proposal receives the previous
@@ -118,8 +121,10 @@ and an optional exploration snapshot, then validates AST/YAML contracts and can
 verify in Chromium. With `--verify`, a failing run is summarized into bounded
 failure evidence and fed back for a rewrite; `--verify-retries` defaults to 1 and
 is capped at 2. The last failure is reported and the last generated pair stays on
-disk for inspection. `author-fake` swaps only the requirement source and still
-requires the configured generation endpoint.
+disk for inspection. `author-fake` swaps only the requirement source, preserves
+requirement key/title/test steps in the plan and can record local
+`authored`/`automated`/`failed` status with `--writeback`; it still requires the
+configured generation endpoint.
 
 The private system closed the loop with requirement-tracker read and status
 write-back, archived raw CLI source for provenance, multi-step exploration and
@@ -129,18 +134,22 @@ public commands.
 ## Extension points
 
 The public author flow accepts a `RequirementProvider` (`FakeRequirementProvider`
-is the bundled local implementation) and an optional `KnowledgeProvider`
-(defaulting to the local index). The other protocols in `requirements.py`
-(`CaseArchive`, `DataFactory`, `ReportPublisher`) are reserved contracts for
-private integrations: the public CLI writes the filesystem and offline reports
-directly. Implementations should keep secrets in the environment or an approved
-secret store. They should pass synthetic tests through the same AST, YAML,
-browser and cleanup checks before any external publishing step.
+is the bundled local implementation), an optional `KnowledgeProvider`
+(defaulting to the local index) and records local status through
+`LocalRequirementStatus` (`StatusWriter`). The other protocols in
+`requirements.py` (`CaseArchive`, `DataFactory`, `ReportPublisher`) are reserved
+contracts for private integrations: the public CLI writes the filesystem and
+offline reports directly. Implementations should keep secrets in the environment
+or an approved secret store. They should pass synthetic tests through the same
+AST, YAML, browser and cleanup checks before any external publishing step.
 
 ## Further reading
 
 - [Engineering notes](engineering.md): evidence, failure policy, failure taxonomy and privacy.
+- [Environment and data layer](environment.md): profiles, API-owned data, timeouts, legacy archaeology and infrastructure hardening.
+- [Conventions and provenance](conventions.md): requirement mapping, `cli_source` archive, architecture brakes and parallel isolation.
+- [CI and unattended maintenance](ci.md): parent/child jobs, verify/full loop and hour-scale session constraints.
 - [Exploration design](exploration.md): the private exploration state machine and its public boundary.
 - [Retrieval design](retrieval.md): hybrid retrieval, ranking studies and the public index.
 - [Operations](operations.md): shards, repair loop, Jenkins and observed exercises.
-- [Operations (Chinese)](operations.zh-CN.md) and [Architecture (Chinese)](architecture.zh-CN.md).
+- [Chinese versions](architecture.zh-CN.md): architecture, engineering, environment, conventions, CI, exploration, retrieval and operations.

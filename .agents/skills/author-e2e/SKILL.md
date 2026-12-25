@@ -60,8 +60,10 @@ code and outcome for each action. After navigation or a dialog, refresh the
 snapshot. Prefer `find "label"` or `snapshot <region-ref>` for small changes.
 A tooltip may be outside the region. If a selector is unclear, use
 `generate-locator <ref> --raw` and verify it matches one intended element.
-Do not persist CLI transcripts, browser state, random ports or refs in tests.
-Do not use page source or app internals as a substitute for exploring.
+Keep exploration transcripts and raw CLI output in a separate archive such as
+`artifacts/explore/`; never import them from a test. Do not persist browser
+state, random ports or transient refs in tests. Do not use page source or app
+internals as a substitute for exploring.
 
 ## 3. Translate and verify
 

@@ -67,6 +67,7 @@ failure evidence.
 | `maintenance.json` and `progress.md` | Current local state, all issues and timings |
 | `wave-*/wave.json` | Case coverage, timing, exit problems and fixture counts |
 | `wave-*/shard-*/run.json` | Every attempt and operation |
+| `attempt-*/events.jsonl`, `console.jsonl`, `network.jsonl` | Operation records and sanitized browser signals |
 | `review-*/brief.json` | Failing action, plan, DOM outline and cited excerpts |
 | `review-*/candidate-*/change.diff` | Scoped candidate that passed its checks |
 | `--ci-summary ci-summary.json` | Counts, settings and verdict only |
@@ -161,6 +162,8 @@ The UI restores that basket and verifies both the subtotal and charge. A finaliz
 deletes only the owned key and confirms a GET returns 404. A 409 leaves the existing
 basket intact. For real services use a dedicated test tenant and a scoped fixture
 with expiration or a cleanup job for interrupted runs. The demo API works on loopback only.
+See [environment design](environment.md) for the private profile, timeout, fixture
+order and device-timezone conventions.
 
 - `--workers` limits concurrent pytest processes to 1–16. `--shards` selects 1–512
   groups, bounded by case count. Each process has its own Chromium and each case
@@ -175,6 +178,9 @@ with expiration or a cleanup job for interrupted runs. The demo API works on loo
   against an authorized environment. Keep one test function per `test_*.py` with a matching
   YAML plan and a unique ID. Only Python and test YAML are copied. Install other dependencies
   separately. Load shared helpers from the suite root. Use independent resources per worker.
+  A case that declares `fixture`/`basket`/`data_factory` in its plan or takes a fixture
+  parameter besides `ui`/`page` must reconcile setup and cleanup signals; otherwise its
+  cleanup is `unknown` and blocks the wave.
 
 ## Jenkins
 
@@ -182,7 +188,9 @@ Use a trusted Pipeline from SCM with [Jenkinsfile](../Jenkinsfile) on a prepared
 Python 3.11+ node. Install the Chromium OS dependencies on Linux. Run once to register
 parameters and the daily `H H * * *` timer. The job prevents overlap, times out after 90 minutes
 and keeps 14 builds. It uses **one Jenkins node** with local parallel browser processes.
-The [stage driver](../tools/ci.py) uses fixed commands on Windows and Unix.
+The [stage driver](../tools/ci.py) uses fixed commands on Windows and Unix. The private
+parent/child topology, verify-then-full loop and hour-scale session constraints are
+described in [CI and unattended maintenance](ci.md).
 
 `PREPARE=true` creates a venv and installs the package and Chromium. With `PREPARE=false`
 provide the current checkout installed in the node interpreter and a working browser.

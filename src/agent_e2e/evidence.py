@@ -78,6 +78,9 @@ class Session:
         self.timeout = timeout
         self.index = 0
         self.current = None
+        self.signal_counts = {"console": 0, "network": 0}
+        for name in self.signal_counts:
+            (self.root / f"{name}.jsonl").touch(exist_ok=True)
         page.set_default_timeout(timeout)
         page.on(
             "response",
@@ -93,8 +96,20 @@ class Session:
         page.on("pageerror", lambda error: self._note("pageerror"))
 
     def _note(self, kind: str, **metadata):
+        event = {"kind": kind, "op": len(self.record["ops"]), **metadata}
         if len(self.record["signals"]) < 200:
-            self.record["signals"].append({"kind": kind, "op": len(self.record["ops"]), **metadata})
+            self.record["signals"].append(event)
+        target = "console" if kind in {"console", "pageerror"} else "network"
+        if self.signal_counts[target] < 200:
+            self.signal_counts[target] += 1
+            with (self.root / f"{target}.jsonl").open("a", encoding="utf-8") as stream:
+                print(
+                    json.dumps(
+                        {"test": self.record.get("test", ""), **event},
+                        ensure_ascii=False,
+                    ),
+                    file=stream,
+                )
 
     @contextmanager
     def step(self, key: str) -> Iterator[None]:

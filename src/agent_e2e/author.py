@@ -15,6 +15,7 @@ Return JSON only with id, title, python and yaml. The Python must contain exactl
 use only ui.open, ui.click, ui.fill, ui.check_text and ui.check_visible, and keep business checks
 from the acceptance criteria. Use stable accessible locators or test IDs observed in the snapshot.
 Never include credentials, network requests, sleeps, eval, subprocess, imports, or arbitrary code.
+If requirement test_steps are provided, produce one YAML step per test step in the same order.
 If verification_failures are provided, correct the reported failure without weakening or changing
 business expectations."""
 
@@ -93,7 +94,14 @@ def prompt(
     ]
     payload = {"criteria": criteria, "snapshot": snapshot[-100_000:], "sources": cited}
     if requirement is not None:
-        payload["requirement"] = {"key": requirement.key, "title": requirement.title}
+        details = {"key": requirement.key, "title": requirement.title}
+        if requirement.component:
+            details["component"] = requirement.component
+        if requirement.priority:
+            details["priority"] = requirement.priority
+        if requirement.test_steps:
+            details["test_steps"] = list(requirement.test_steps)
+        payload["requirement"] = details
     if feedback:
         payload["verification_failures"] = _feedback(feedback)
     return json.dumps(payload, ensure_ascii=False)
@@ -129,10 +137,19 @@ def build_case(
     if not isinstance(payload, dict):
         raise ValueError("Author model returned a non-object JSON value")
     plan = validate_case(payload)
-    if requirement is not None and (
-        payload["id"] != requirement.key or payload["title"] != requirement.title
-    ):
-        raise ValueError("Generated case id and title must match the requirement")
+    if requirement is not None:
+        if payload["id"] != requirement.key or payload["title"] != requirement.title:
+            raise ValueError("Generated case id and title must match the requirement")
+        if requirement.test_steps and len(plan["steps"]) != len(requirement.test_steps):
+            raise ValueError("Generated YAML steps must match the requirement test steps")
+        provenance = {"key": requirement.key, "title": requirement.title}
+        if requirement.component:
+            provenance["component"] = requirement.component
+        if requirement.priority:
+            provenance["priority"] = requirement.priority
+        if requirement.test_steps:
+            provenance["test_steps"] = list(requirement.test_steps)
+        plan = {**plan, "requirement": provenance}
     return payload, plan, evidence
 
 

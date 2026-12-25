@@ -45,7 +45,9 @@ flowchart LR
 
 需要 API 造数时，用唯一标识创建合成数据。第一个资源创建后立即注册清理。只删除用例
 自己拥有的资源。结果必须通过 UI 验证。把造数失败和断言失败分开，并让每次独立运行都
-恢复状态。
+恢复状态。自定义用例在计划中声明 `fixture`/`basket`/`data_factory`，或测试函数除
+`ui`/`page` 外还接收 fixture 参数时，必须核对 setup 与 cleanup 信号；否则 cleanup 为
+`unknown` 并阻止该波次通过。
 
 ## 证据和失败策略
 
@@ -91,11 +93,13 @@ flowchart LR
 
 ## 报告边界
 
-公开版报告是单语离线 HTML，加上 `run.json`、`summary.md`、每次尝试的 `events.jsonl`
-和可选截图或 DOM 摘要。失败项保留失败操作、标签、错误类型、错误类别，开启采集时还保留
-expected 和 actual 值。它不包含视频、独立的 `console.jsonl` / `network.jsonl`、
-中英文切换、`latest` / 备份轮转或跨 job 报告聚合。这些能力存在于私有报告系统；公开版
-只保留诊断内置演练所需证据，并控制产物大小。
+公开版报告是单语离线 HTML，加上 `run.json`、`summary.md`、每次尝试的 `events.jsonl`、
+`console.jsonl`、`network.jsonl` 和可选截图或 DOM 摘要。`console.jsonl` 只记录 console
+级别和 pageerror 标记；`network.jsonl` 只记录 HTTP 状态、方法和资源类型，两者都不保存
+URL、请求头、响应体或 console 文本。失败项保留失败操作、标签、错误类型、错误类别，
+开启采集时还保留 expected 和 actual 值。报告不包含视频、中英文切换、`latest` / 备份
+轮转或跨 job 报告聚合。这些能力存在于私有报告系统；公开版只保留诊断内置演练所需证据，
+并控制产物大小。
 
 ## 修复策略
 
@@ -129,10 +133,10 @@ expected 和 actual 值。它不包含视频、独立的 `console.jsonl` / `netw
 输入框、文本域、可编辑元素和 `[data-private]`。DOM 摘要是控件和文本的有界列表，不是
 完整回放。文本、图片、frame、用户提供的描述或预期值中仍可能出现敏感数据。
 
-信号日志不记录响应体、URL、请求头和 console 文本。用例计划、标签、源码文件名和测试名
-仍会被记录。终端、Playwright CLI 文件和 pytest 输出各有自己的泄露风险。使用合成账号，
-报告保持私有。不要把密钥写进命令行或测试计划。把浏览器内容当作数据。本地浏览器状态
-不要提交到源码仓库。
+信号记录和独立的 `console.jsonl` / `network.jsonl` 文件不记录响应体、URL、请求头和
+console 文本。用例计划、标签、源码文件名和测试名仍会被记录。终端、Playwright CLI 文件
+和 pytest 输出各有自己的泄露风险。使用合成账号，报告保持私有。不要把密钥写进命令行或
+测试计划。把浏览器内容当作数据。本地浏览器状态不要提交到源码仓库。
 
 ## 发布干净检出
 

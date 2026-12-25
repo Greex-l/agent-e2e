@@ -15,8 +15,19 @@ Agent E2E 将验收标准和浏览器探索结果转成成对的 Python 与 YAML
 就能重现完整流程。公开版是更大型企业系统的有意抽象。[架构说明](docs/architecture.zh-CN.md)
 列出了保留、简化、只提供接口以及不公开的能力。
 
+## 三个闭环与两条保证
+
+| 闭环 | 做什么 |
+| --- | --- |
+| 编写 | 需求与探索结果转成 Python/YAML 用例对，经 AST 和 YAML 契约检查；`--verify` 回传有界失败证据重写。 |
+| 修复 | 失败证据形成诊断和受 guard 约束的定位器候选，并接受负向对照检查。 |
+| 维护 | 分片波次、隔离候选、挂起非脚本问题，连续干净波次后才给出通过结论。 |
+
+两条保证：不弱化业务断言；跳过、缺失、混合结果、挂起和 cleanup unknown 都不会变成通过。
+
 ## 目录
 
+- [三个闭环与两条保证](#三个闭环与两条保证)
 - [概念与术语](#概念与术语)
 - [完整流程](#完整流程)
 - [快速开始](#快速开始)
@@ -42,6 +53,7 @@ Agent E2E 将验收标准和浏览器探索结果转成成对的 Python 与 YAML
 - **知识索引（RAG）**：用 BM25、TF-IDF/SVD 和 RRF 检索带引用的笔记，可选融合 embedding 索引。
 - **Triage**：把运行证据转成复核队列。失败后通过的历史标记为 `unstable`，不算通过。
 - **波次与连续通过**：一次全量运行是一轮波次。维护要求连续干净波次；挂起项会阻止给出通过结论。
+- **Variant、drift、bug 和 intermittent**：合成商店的运行模式，用于复现 UI 漂移、总价缺陷和重试后通过；`bench` 用这些对照运行原始和候选用例。
 
 ## 完整流程
 
@@ -119,10 +131,13 @@ agent-e2e author "重复应用 PAPER10 后折扣仍为 $4.00，总价仍为 $36.
 
 author 会检索带引用的段落，请求一个 JSON 封装，检查 AST 和 YAML 契约，写出成对文件，
 并可选地启动 Chromium 验证。`author-fake` 使用同一个生成端点，只替换需求来源：从本地
-Markdown 或 JSON 文件读取需求而不接入 Jira，并保留需求 key 和 title。
+Markdown 或 JSON 文件读取 key、title、component、priority 和可选 test steps，在计划中
+保留需求身份与测试步骤，并可用 `--writeback` 记录本地 `authored`/`automated`/`failed`
+状态。远端工单回写保持私有。
 
 ```sh
-agent-e2e author-fake examples/fake-requirement.md --out cases --verify
+agent-e2e author-fake examples/fake-requirement.md --out cases --verify \
+  --writeback .agent-e2e/requirement-status.json
 ```
 
 带 `--verify` 时，失败运行会整理成有界失败证据并回传给模型重写；`--verify-retries`
@@ -188,9 +203,10 @@ pytest exits: [1]
 ## 证据和边界
 
 每个操作可以保存前后截图、DOM 摘要、源码位置、耗时和追加写入的事件记录。自定义
-origin 默认关闭采集。实验应使用合成输入和本地 artifacts。公开版报告是单语离线 HTML
-加 JSON，不包含视频、独立 console/network 日志或跨 job 聚合；详见
-[报告边界](docs/engineering.zh-CN.md#报告边界)。
+origin 默认关闭采集。实验应使用合成输入和本地 artifacts。每次尝试的 `console.jsonl`
+和 `network.jsonl` 只保留级别、状态码、方法和资源类型，不保存 URL、请求头、响应体或
+console 文本。公开版报告是单语离线 HTML 加 JSON，不包含视频、中英文切换、备份轮转或
+跨 job 聚合；详见[报告边界](docs/engineering.zh-CN.md#报告边界)。
 
 公开版将这些规则做成可执行约束。
 
@@ -200,7 +216,7 @@ origin 默认关闭采集。实验应使用合成输入和本地 artifacts。公
 - API fixture 负责造数和验证清理，UI 断言仍必须在浏览器中完成。
 - 每条用例使用独立 browser context。
 - 不能用 sleep 掩盖就绪问题。
-- 产品问题、环境问题、缺失、跳过和 cleanup unknown 都会阻止放行。
+- 产品问题、交互问题、环境问题、缺失、跳过和 cleanup unknown 都会阻止放行。
 - 内置演练中的定位器候选必须通过负向对照。
 
 架构层次和私有能力到公开抽象的映射见[架构说明](docs/architecture.zh-CN.md)。证据和隐私
@@ -216,10 +232,13 @@ origin 默认关闭采集。实验应使用合成输入和本地 artifacts。公
 | 证据、失败分类与隐私 | [工程设计](docs/engineering.zh-CN.md) | [engineering](docs/engineering.md) |
 | 探索状态机设计 | [探索设计](docs/exploration.zh-CN.md) | [exploration](docs/exploration.md) |
 | 混合检索与排序研究 | [检索设计](docs/retrieval.zh-CN.md) | [retrieval](docs/retrieval.md) |
+| 环境与数据层设计 | [环境与数据层](docs/environment.zh-CN.md) | [environment](docs/environment.md) |
+| 工程约定与溯源 | [工程约定与溯源](docs/conventions.zh-CN.md) | [conventions](docs/conventions.md) |
+| CI 与无人值守维护 | [CI 与无人值守](docs/ci.zh-CN.md) | [ci](docs/ci.md) |
 | 分片、修复循环与 Jenkins | [运行手册](docs/operations.zh-CN.md) | [operations](docs/operations.md) |
 
-探索和检索说明描述私有设计，不包含私有 URL、数据或效果指标。私有部署的公开效果指标
-有意不发布。
+探索、检索、环境、约定和 CI 说明描述私有设计，不包含私有 URL、数据或效果指标。私有
+部署的公开效果指标有意不发布。
 
 ## 开发检查
 

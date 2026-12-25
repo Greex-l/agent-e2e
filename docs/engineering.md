@@ -51,7 +51,10 @@ one user action and remain easy to trace back to the browser call.
 When setup requires an API, create synthetic data with a unique identifier.
 Register cleanup as soon as the first resource is created. Delete only resources
 the test owns. Verify the outcome through the UI. Keep setup failures separate
-from assertion failures and restore state for every independent run.
+from assertion failures and restore state for every independent run. A custom
+case that declares `fixture`/`basket`/`data_factory` in its plan or receives a
+fixture parameter besides `ui` or `page` is expected to reconcile setup and
+cleanup signals; without them its cleanup is `unknown` and blocks the wave.
 
 ## Evidence and failure policy
 
@@ -106,10 +109,12 @@ narrower boundary instead of claiming general repair coverage.
 ## Reporting boundaries
 
 The public report is a single-language offline HTML page plus `run.json`,
-`summary.md`, per-attempt `events.jsonl` and optional screenshots or DOM
-outlines. Failure entries keep the failed operation, label, error type, error
-category and, when capture is enabled, expected and actual values. It does not
-include video, separate `console.jsonl` or `network.jsonl` files, bilingual
+`summary.md`, per-attempt `events.jsonl`, `console.jsonl`, `network.jsonl` and
+optional screenshots or DOM outlines. `console.jsonl` keeps console levels and
+page-error markers; `network.jsonl` keeps HTTP status, method and resource type.
+Neither stores URLs, headers, bodies or console text. Failure entries keep the
+failed operation, label, error type, error category and, when capture is
+enabled, expected and actual values. The report does not include video, bilingual
 switching, `latest` or backup rotation, or cross-job report aggregation. Those
 capabilities existed in the private reporting system; the public design keeps the
 evidence needed to diagnose the supplied exercises and to keep artifacts small.
@@ -156,12 +161,13 @@ are enabled the runner masks inputs, text areas, editable elements and
 never a complete replay. It is possible for sensitive data to appear elsewhere,
 including text, images, frames, user-provided descriptions or expected values.
 
-The signal log omits response bodies, URLs, headers and console text. Case plans,
-labels, source basenames and test names are still recorded. The terminal,
-Playwright CLI files and pytest output have their own disclosure risks.
-Use synthetic accounts and keep reports private. Never pass a secret through
-a CLI command or include it in a test plan. Treat browser content as data.
-Keep local browser state out of source control.
+The signal records and the separate `console.jsonl`/`network.jsonl` files omit
+response bodies, URLs, headers and console text. Case plans, labels, source
+basenames and test names are still recorded. The terminal, Playwright CLI files
+and pytest output have their own disclosure risks. Use synthetic accounts and
+keep reports private. Never pass a secret through a CLI command or include it in
+a test plan. Treat browser content as data. Keep local browser state out of
+source control.
 
 ## Releasing a clean checkout
 

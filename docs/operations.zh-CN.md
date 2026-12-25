@@ -64,6 +64,7 @@ agent-e2e maintain --variant intermittent --workers 5 --shards 10 --baskets 100 
 | `maintenance.json` 和 `progress.md` | 整体进度、问题列表、各用例耗时 |
 | `wave-*/wave.json` | 本轮每条用例的结果、造数清理和异常分片 |
 | `wave-*/shard-*/run.json` | 每次尝试、步骤和操作证据 |
+| `attempt-*/events.jsonl`、`console.jsonl`、`network.jsonl` | 操作记录和脱敏后的浏览器信号 |
 | `review-*/brief.json` | 失败动作、计划、DOM 摘要、知识库原文和出处 |
 | `review-*/candidate-*/change.diff` | 通过单例复验的候选改动 |
 | `--ci-summary ci-summary.json` | 用于 CI 的运行参数、计数和结论 |
@@ -141,6 +142,7 @@ agent-e2e maintain --db .agent-e2e/knowledge.npz --proposer tools/openai_model.p
 [造数示例](../src/agent_e2e/api.py) 在发请求前生成唯一资源 ID，PUT 创建购物篮，由浏览器恢复并断言实付金额。
 即使用例失败，清理逻辑也只删除本次创建的资源，再 GET 验证 404。创建冲突返回 409 时保留已有数据。
 演示接口仅限本机。实际服务还要考虑进程被强制终止时的资源过期或定期回收。
+私有的 profile、超时、fixture 顺序和设备时区约定见[环境与数据层](environment.zh-CN.md)。
 
 | 参数 | 行为 |
 | --- | --- |
@@ -158,12 +160,15 @@ agent-e2e maintain --db .agent-e2e/knowledge.npz --proposer tools/openai_model.p
 接入授权测试环境时先运行 `agent-e2e maintain --suite cases --base-url http://127.0.0.1:8080 --rounds 0`。
 每个 `test_*.py` 只保留一条测试函数，配同名 YAML 和唯一 ID。工作区只复制 Python 和用例 YAML，
 其他依赖需提前安装。自定义站点默认不采集截图、DOM 和断言值。确认账号和数据可隔离后再加并发。
+用例在计划中声明 `fixture`/`basket`/`data_factory`，或测试函数除 `ui`/`page` 外还接收
+fixture 参数时，必须核对 setup 与 cleanup 信号；否则 cleanup 为 `unknown` 并阻止该波次。
 
 ## Jenkins 调度
 
 创建从可信源码仓库读取 [Jenkinsfile](../Jenkinsfile) 的 Pipeline，准备 Python 3.11+ 节点，
 Linux 需预装 Chromium 系统依赖。首次执行后注册参数和每日 `H H * * *` 计划。
 任务禁止重叠运行，90 分钟超时，保留最近 14 次构建。当前为**单 Jenkins 节点、多进程浏览器并行**。
+私有父子 job 拓扑、verify→全量循环和小时级会话约束见 [CI 与无人值守](ci.zh-CN.md)。
 
 [阶段执行脚本](../tools/ci.py) 支持 Windows 和 Unix。默认 `PREPARE=true` 建立虚拟环境并安装项目与 Chromium。
 已配置好当前项目、浏览器和推理库的节点可选 `PREPARE=false`，使用 `MODEL_PROVIDER=local` 或

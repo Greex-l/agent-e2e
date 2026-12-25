@@ -18,8 +18,20 @@ key. The public implementation is an intentional abstraction of a larger
 enterprise system. The [architecture guide](docs/architecture.md) describes
 what is retained, simplified, or private.
 
+## Three workflows and two guarantees
+
+| Workflow | What happens |
+| --- | --- |
+| Author | Requirement and exploration become a Python/YAML pair checked by AST and YAML contracts; `--verify` feeds bounded failure evidence back. |
+| Repair | Failure evidence becomes a diagnosis and a guarded locator candidate checked against a negative control. |
+| Maintain | Sharded waves, isolated candidates, suspension of non-script issues and a clean streak before a verified verdict. |
+
+Two guarantees: business assertions are never weakened, and skipped, missing,
+mixed, suspended or cleanup-unknown results never become green.
+
 ## Contents
 
+- [Three workflows and two guarantees](#three-workflows-and-two-guarantees)
 - [Concepts and terms](#concepts-and-terms)
 - [The complete flow](#the-complete-flow)
 - [Quick start](#quick-start)
@@ -49,6 +61,9 @@ what is retained, simplified, or private.
   is `unstable`, never green.
 - **Wave and clean streak**: one full-suite run is a wave. Maintenance requires
   consecutive clean waves; suspended issues prevent a verified verdict.
+- **Variant, drift, bug and intermittent**: synthetic shop modes used to
+  reproduce UI drift, a faulty total and retry-then-pass. `bench` runs the
+  original and candidate cases against these controls.
 
 ## The complete flow
 
@@ -130,11 +145,14 @@ agent-e2e author "Reapplying PAPER10 keeps the discount at $4.00 and total at $3
 The author flow retrieves cited passages, asks for one JSON envelope, checks its
 AST and YAML contract, writes the pair, and optionally runs Chromium. `author-fake`
 uses the same generation endpoint and swaps only the requirement source: it reads
-a local Markdown or JSON file instead of Jira and keeps the requirement key and
-title in the generated plan.
+a local Markdown or JSON file (key, title, component, priority and optional test
+steps), preserves requirement identity and test steps in the plan, and records
+local `authored`/`automated`/`failed` status with `--writeback`. Real tracker
+write-back stays private.
 
 ```sh
-agent-e2e author-fake examples/fake-requirement.md --out cases --verify
+agent-e2e author-fake examples/fake-requirement.md --out cases --verify \
+  --writeback .agent-e2e/requirement-status.json
 ```
 
 With `--verify`, a failing run is summarized into bounded failure evidence and
@@ -209,8 +227,10 @@ report.
 Each operation can include before and after screenshots, a DOM outline, source
 location, timing and an append-only event record. Capture is disabled by default
 for custom origins. Synthetic input and local artifacts should be used for
-experiments. The public report is single-language offline HTML plus JSON, not
-video, separate console/network logs or cross-job aggregation; see
+experiments. Per-attempt `console.jsonl` and `network.jsonl` keep only levels,
+status codes, methods and resource types, never URLs, headers, bodies or console
+text. The public report is single-language offline HTML plus JSON, without video,
+bilingual switching, backup rotation or cross-job aggregation; see
 [reporting boundaries](docs/engineering.md#reporting-boundaries).
 
 The public project keeps these rules executable.
@@ -222,7 +242,7 @@ The public project keeps these rules executable.
 - API fixtures own setup and verified cleanup. UI assertions remain browser assertions.
 - Every case gets an independent browser context.
 - Sleeps cannot be used to mask readiness problems.
-- Product, environment, missing, skipped and cleanup-unknown states block release.
+- Product, interaction, environment, missing, skipped and cleanup-unknown states block release.
 - Locator proposals require a negative control where the built-in exercise provides one.
 
 See [architecture](docs/architecture.md) for the layer model and the mapping from
@@ -240,11 +260,14 @@ and Jenkins. The repository is MIT licensed and includes
 | Evidence, failure taxonomy and privacy | [engineering](docs/engineering.md) | [工程设计](docs/engineering.zh-CN.md) |
 | Exploration state machine design | [exploration](docs/exploration.md) | [探索设计](docs/exploration.zh-CN.md) |
 | Hybrid retrieval and ranking study | [retrieval](docs/retrieval.md) | [检索设计](docs/retrieval.zh-CN.md) |
+| Environment and data layer design | [environment](docs/environment.md) | [环境与数据层](docs/environment.zh-CN.md) |
+| Conventions and provenance | [conventions](docs/conventions.md) | [工程约定与溯源](docs/conventions.zh-CN.md) |
+| CI and unattended maintenance | [ci](docs/ci.md) | [CI 与无人值守](docs/ci.zh-CN.md) |
 | Shards, repair loop and Jenkins | [operations](docs/operations.md) | [运行手册](docs/operations.zh-CN.md) |
 
-The exploration and retrieval notes describe private designs without private
-URLs, data or measurements. Public measurements from a private deployment are
-intentionally not published.
+The exploration, retrieval, environment, conventions and CI notes describe
+private designs without private URLs, data or measurements. Public measurements
+from a private deployment are intentionally not published.
 
 ## Development checks
 
