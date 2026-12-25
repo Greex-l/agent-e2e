@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent E2E · Run report</title>
+<style>
+:root{--ink:#162b32;--quiet:#5a6b75;--line:#dce2e4;--green:#11674e;--mint:#dcf4e9;--red:#a13724;--rust:#ffe6de}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f4f6f6;font:14px/1.5 'Segoe UI',Arial,sans-serif}
+header,.flex,.stats,nav{display:flex;align-items:center;gap:12px}header,.spread{justify-content:space-between}
+header{background:#102830;color:white;padding:16px 4.3%}.brand{font-size:19px;font-weight:700;letter-spacing:-.5px}
+.logo{font:bold 19px monospace;background:#9de3b5;color:#0d352b;padding:3px 7px;border-radius:7px}
+header a{color:#d4e4e7;text-decoration:none}header a:hover{text-decoration:underline}header .flex{gap:18px}
+main{width:91.4%;max-width:1540px;margin:26px auto 40px} h1,h2,h3,p{margin:0}
+h1{font-size:clamp(22px,2.2vw,34px);font-weight:650;letter-spacing:-1.1px}h2{font-size:18px;letter-spacing:-.45px}
+.sub,.source{color:var(--quiet)}.source,code,.caps{font:12px/1.5 'Cascadia Mono',Consolas,monospace}
+.caps{text-transform:uppercase;letter-spacing:1.15px;font-weight:bold;color:var(--quiet)}.stats{gap:26px}
+.stats b{font-size:24px;font-weight:600;letter-spacing:-.8px}.stats span{color:var(--quiet);margin-left:5px}
+nav{margin:22px 0 15px;flex-wrap:wrap}button,select{font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:7px;padding:7px 12px;background:white;color:inherit}
+select{max-width:100%;min-width:140px}nav #case{flex:1;font-weight:600}button:hover,select:hover{border-color:#7a9896}
+button[aria-pressed=true]{background:#203f46;color:white}
+.panel{background:white;border-radius:13px;border:1px solid var(--line);overflow:hidden;min-width:0}
+.grid{display:grid;grid-template-columns:minmax(330px, .9fr) minmax(380px,1.12fr);gap:18px;align-items:start}
+.pad{padding:16px 20px}.panel-head{border-bottom:1px solid var(--line)}
+.pill{display:inline-block;font-size:12px;font-weight:650;line-height:1.65;padding:2px 10px;border-radius:20px;background:#edf1f3;color:#415868}
+.passed{background:var(--mint);color:var(--green)}.failed,.blocked,.unstable{color:var(--red);background:var(--rust)}
+.group{padding:14px 20px 6px;color:var(--quiet);font-size:13px}
+.group strong{font:600 11px monospace;text-transform:uppercase;letter-spacing:.7px;color:#38525e;margin-right:9px}
+.op{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:0;padding:10px 20px;border-left:3px solid transparent}
+.op.selected,.op:hover{background:#ebf2f2;border-left-color:#22755d}.op.selected.bad{background:#fff1ec;border-left-color:#ca513c}
+.dot{width:20px;height:20px;text-align:center;border-radius:50%;font-size:13px;font-weight:bold;flex:none}
+.op .name{flex:1;font-weight:500}.op .source{font-size:11px}.op .ms{color:var(--quiet);font-variant-numeric:tabular-nums;font-size:12px}
+#ops{padding-bottom:12px}#detail>div{margin:0 0 13px}#detail>div:last-child{margin:0}.values{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.value{padding:9px 12px;border-radius:6px;background:#edf3f1;overflow-wrap:anywhere}.value.bad{background:var(--rust);color:var(--red)}
+.value b{display:block;font:600 18px/1.5 Consolas,monospace}.view{font-size:13px}.view a,a{color:#126859}
+img{border:1px solid var(--line);border-radius:7px;width:100%;display:block}.note{font-size:13px;overflow-wrap:anywhere}
+details{border-top:1px solid var(--line);padding:13px 20px}summary{cursor:pointer;font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}#warning{margin-top:8px;color:var(--red)}
+@media(max-width:850px){.grid{grid-template-columns:1fr}.overview{align-items:start;flex-direction:column}.stats{gap:12px}.op .source{display:none}header .flex{gap:8px}.pad{padding:14px}.stats b{font-size:17px}nav #case{flex-basis:100%}}
+</style>
+</head>
+<body>
+<header><div class="flex"><span class="logo">/›</span><span class="brand">Agent E2E</span></div>
+<div class="flex"><a href="summary.md">Summary ↗</a><a href="run.json">Run JSON ↗</a></div></header>
+<main>
+<div class="flex spread overview"><div><div class="caps" id="context"></div><h1 id="title"></h1></div><div class="stats" id="stats"></div></div>
+<p id="warning"></p>
+<nav><select aria-label="Test case" id="case"></select><select aria-label="Attempt" id="attempt"></select>
+<button id="filter" aria-pressed="false">Failures only</button></nav>
+<div class="grid">
+<div class="panel">
+ <div class="pad flex spread panel-head"><h2>Operation timeline</h2><span id="num" class="source"></span></div>
+ <div id="ops"></div>
+ <details><summary id="signals">Browser signals</summary><pre id="stream"></pre></details>
+</div>
+<div class="panel">
+ <div class="pad flex spread panel-head"><h2 id="label">Evidence</h2><span id="badge"></span></div>
+ <div class="pad" id="detail"></div>
+</div>
+</div>
+</main>
+<script type="application/json" id="payload">{{data}}</script>
+<script>
+const el = id => document.getElementById(id);
+const data = JSON.parse(el('payload').textContent);
+function make(type, cls, text, parent) {
+ const node = document.createElement(type);
+ if (cls) node.className = cls;
+ if (text !== undefined) node.textContent = text;
+ if (parent) parent.append(node);
+ return node;
+}
+function link(href,text,parent) {
+ const a=make('a','',text,parent);
+ a.href=href; a.target='_blank'; a.rel='noopener';return a;
+}
+const failed=data.cases.filter(c=>c.status!=='passed').length;
+el('title').textContent=data.ok?'All checks passed':'Review required';
+el('context').textContent='Run report  /  '+data.environment;
+for (const [label,n] of [[data.cases.length===1?'case':'cases',data.cases.length],['to review',failed],[data.attempts.length===1?'attempt':'attempts',data.attempts.length],
+ ['elapsed',data.attempts.reduce((n,a)=>n+a.seconds,0).toFixed(1)+'s']]){
+ const cell=make('div','',undefined,el('stats'));make('b','',n,cell);make('span','',label,cell);
+}
+const picker=el('case'), attempts=el('attempt'), filter=el('filter');
+let only=false, record, selected, folder;
+function detail(op) {
+ const box=el('detail');box.replaceChildren();el('badge').replaceChildren();el('label').textContent=op?op.label:'Evidence';
+ if (!op){make('p','sub',record?.exception || 'No matching operations. Check the pytest output.',box);return;}
+ make('span','pill '+op.status,op.status,el('badge'));
+ make('div','source',[op.id,op.kind,op.source,op.error].filter(Boolean).join('  /  '),box);
+ if(op.expected!==undefined){
+   const vals=make('div','values',undefined,box);
+   for(const key of ['expected','actual']){
+     const cell=make('div','value'+(key==='actual'&&op.status==='failed'?' bad':''),undefined,vals);
+     make('span','caps',key,cell);make('b','',op[key],cell);
+   }
+ }
+ if(!op.after&&!op.before){make('p','sub','No image captured for this operation.',box);return;}
+ const tabs=make('div','view flex',undefined,box);
+ const anchor=link('',undefined,box), img=make('img','',undefined,anchor);
+ anchor.style.cssText='position:relative;display:block';
+ if(op.highlight){
+   const [x,y,w,h]=op.highlight, frame=make('span','',undefined,anchor);
+   const color=op.status==='passed'?'#19845d':'#df4527';
+   frame.style.cssText='position:absolute;pointer-events:none;outline:2px solid '+color+';outline-offset:3px;border-radius:2px;left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%';
+ }
+ const dom=link('','DOM outline ↗',tabs);dom.style.marginLeft='auto';
+ function show(moment){
+   img.src=anchor.href=folder+'/'+op[moment];img.alt=moment+' '+op.label;
+   dom.hidden=!op[moment+'_dom'];if(!dom.hidden)dom.href=folder+'/'+op[moment+'_dom'];
+   for(const button of tabs.querySelectorAll('button'))button.setAttribute('aria-pressed',button.value===moment);
+ }
+ for(const k of ['before','after'])if(op[k]){
+   const b=make('button','',k==='after'?'After':'Before');tabs.insertBefore(b,dom);b.value=k;b.onclick=()=>show(k);
+ }
+ show(op.after?'after':'before');
+}
+function draw() {
+ const list=el('ops');list.replaceChildren();
+ let step=null;
+ const visible=(record?.ops||[]).filter(o=>!only||o.status==='failed');
+ el('num').textContent=visible.length+' shown';
+ if (!visible.length) make('div','pad sub',record?.exception || 'No matching operations',list);
+ for(const op of visible){
+   if(step!==op.step){
+     step=op.step;
+     const group=make('div','group',undefined,list);
+     make('strong','',step,group);group.append(record.plan.steps.find(s=>s.id===step).text);
+   }
+   const bad=op.status==='failed';
+   const row=make('button','op'+(bad?' bad':'')+(selected===op?' selected':''),undefined,list);
+   make('span','dot '+op.status,bad?'×':'✓',row);make('span','source',op.id,row);
+   make('span','name',op.label,row);make('span','ms',op.ms+' ms',row);
+   row.onclick=()=>{selected=op;draw();};
+ }
+ detail(visible.includes(selected)?selected:visible[0]);
+}
+function choose() {
+ const a=data.attempts[attempts.selectedIndex];folder=a.folder;
+ record=a.cases[picker.selectedIndex];
+ el('signals').textContent='Browser signals · '+(record?.signals.length||0);
+ el('stream').textContent=(record?.signals||[]).map(e=>JSON.stringify(e)).join('\n');
+ selected=record?.ops.find(o=>o.status==='failed') || record?.ops.at(-1);
+ draw();
+}
+function switchAttempt(){
+ const a=data.attempts[attempts.selectedIndex];picker.replaceChildren();
+ a.cases.forEach((r,i)=>picker.add(new Option((r.plan?.id||'?')+'  /  '+(r.plan?.title||r.test)+'  ·  '+r.status,i)));
+ picker.selectedIndex=Math.max(0,a.cases.findIndex(r=>r.status!=='passed'));
+ const mixed=data.cases.filter(c=>c.status==='unstable').length;
+ el('warning').textContent=mixed?mixed+' unstable · outcomes differ across attempts':(a.exit && !a.cases.some(r=>r.status==='failed')?'pytest exited with code '+a.exit+'. Inspect collection or session errors.':'');
+ choose();
+}
+data.attempts.forEach((a,i)=>attempts.add(new Option('Attempt '+(i+1)+'  ·  exit '+a.exit,i)));
+attempts.selectedIndex=Math.max(0,data.attempts.findIndex(a=>a.exit));
+attempts.onchange=switchAttempt;picker.onchange=choose;
+filter.onclick=()=>{only=!only;filter.setAttribute('aria-pressed',only);draw();};
+switchAttempt();
+</script>
+</body></html>

@@ -1,0 +1,16 @@
+id: RESTORE-01
+title: Apply a discount to a restored basket
+steps:
+  - id: restore
+    text: Load the basket created via the setup API and check its subtotal.
+  - id: apply
+    text: Enter the specified code and submit.
+  - id: verify
+    text: Verify the message, discount and final price through the UI.
+basket:
+  quantity: 3
+  subtotal: "$120.00"
+  code: PAPER10
+  message: 10% discount applied
+  discount: "$12.00"
+  total: "$108.00"

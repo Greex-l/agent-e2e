@@ -1,0 +1,9 @@
+id: PRINT-02
+title: Replace a valid code with an invalid one
+steps:
+  - id: arrange
+    text: Add one print and verify the price drops to $36.00 after applying PAPER10.
+  - id: replace
+    text: Replace the offer with EXPIRED.
+  - id: verify
+    text: Show a rejection, clear the discount and restore the $40.00 total.

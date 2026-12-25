@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fieldwork — Print studio</title>
+<style>
+*{box-sizing:border-box} body{margin:0;background:#f6f5ef;color:#1f302b;font:16px/1.45 'Segoe UI',Arial,sans-serif}
+main,header,footer{max-width:1140px;width:90%;margin:auto}
+header,footer,.row,.line{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #b7bcb4;padding:24px 0}.logo{font:bold 30px Georgia;letter-spacing:-1.6px}
+.logo i{color:#de512d;margin-right:7px;font-style:normal}
+.tag,footer,.eyebrow{font:12px/1.5 'Courier New',monospace;letter-spacing:1.3px;text-transform:uppercase}
+h1,h2,p{margin:0}h1{font:normal clamp(44px,5vw,74px)/1 Georgia;letter-spacing:-3px;margin:12px 0}
+main{display:grid;grid-template-columns:1.25fr 1fr;gap:7%;padding:46px 0}
+.stage{background:#dee2d8;min-height:510px;display:grid;place-items:center;position:relative;padding:34px}
+.poster{width:72%;max-width:350px;background:#fffaf0;padding:19px;box-shadow:6px 11px 20px #24352230;transform:rotate(-3deg)}
+svg{display:block;width:100%;height:auto}.poster .tag{margin-top:14px;font-size:10px;letter-spacing:2px}
+.stamp{position:absolute;top:25px;right:22px;font:14px/1.2 monospace;color:#f8f2de;transform:rotate(11deg);
+display:grid;place-items:center;text-align:center;border-radius:50%;width:80px;height:80px;background:#243e36}
+section{padding:9px 0}.eyebrow{color:#a94324}.muted{color:#62716c;font-size:15px}
+.buy{display:flex;gap:18px;align-items:center;margin:28px 0 36px}.price{font:27px Georgia}
+input,button{font:inherit;border:1px solid #acb5ac;padding:12px 16px;border-radius:5px;background:white;color:inherit}
+button{cursor:pointer;background:#203d34;color:white;font-weight:600;border-color:#203d34}
+button:hover{background:#305d50}button:disabled{opacity:.5}.buy button{flex:1}
+.basket{border-top:1px solid #b7bcb4;padding-top:22px}h2{font:28px Georgia;letter-spacing:-.8px}
+.count{background:#e3e7df;padding:4px 12px;border-radius:20px;font-size:13px}
+.line{padding:13px 0 16px}.empty{padding:18px 0}.amount{font-variant-numeric:tabular-nums}
+form{display:flex;gap:8px}input{min-width:0;flex:1}form button{background:transparent;color:#203d34}form button:hover{background:#e7ebe3}
+#message{min-height:29px;padding:5px 0;color:#a53c1e;font-size:14px}.discount{font-size:15px;padding-bottom:12px}
+.total{font-size:20px;font-weight:600;padding-top:14px;border-top:1px dashed #b7bcb4}
+footer{color:#5e6861;padding:20px 0;border-top:1px solid #b7bcb4;font-size:11px}
+@media(max-width:720px){main{grid-template-columns:1fr;gap:20px;padding:20px 0}.stage{min-height:0}.poster{max-width:208px}header .tag{font-size:10px}}
+</style></head>
+<body>
+<header><div class="logo"><i>✳</i>Fieldwork</div><div class="tag">Independent print studio</div></header>
+<main>
+<div class="stage" aria-hidden="true">
+ <div class="poster">
+ <svg viewBox="0 0 300 368" xmlns="http://www.w3.org/2000/svg">
+ <rect width="300" height="368" fill="#eedab6"/>
+ <circle cx="185" cy="119" r="79" fill="#e65532"/>
+ <path d="M0 90 Q65 113 124 173 T300 233 V368 H0Z" fill="#eaa03b"/>
+ <path d="M0 253 Q125 239 170 194 T300 135 V368 H0Z" fill="#32685d"/>
+ <path d="M0 183 C100 164 185 330 300 285 V368 H0Z" fill="#1c3431"/>
+ <path d="M0 339 C96 240 157 380 300 246 M0 351 C96 252 157 392 300 258 M0 363 C96 264 157 404 300 270" stroke="#edd7af" fill="none" stroke-width="2"/>
+ </svg>
+ <div class="row tag"><span>Fieldwork</span><span>Study 07</span></div>
+ </div>
+ <div class="stamp">LIMITED<br>1 / 50</div>
+</div>
+<section aria-labelledby="print">
+ <div class="eyebrow">Print 07 &nbsp; / &nbsp; Landscape series</div>
+ <h1 id="print">Dune Light</h1>
+ <p class="muted">Archival giclée print · 30 × 40 cm · Unframed</p>
+ <div class="buy"><span class="price">$40.00</span><button data-testid="buy-print" id="buy" disabled>Add to basket</button></div>
+ <div class="basket">
+ <div class="row"><h2>Your basket</h2><span class="count" id="count">0 prints</span></div>
+ <p class="muted empty" id="empty">Choose a print to get started.</p>
+ <div id="items" hidden>
+ <div class="line"><span id="item"></span><span data-testid="subtotal" class="amount"></span></div>
+ <form><input aria-label="Offer code" placeholder="Offer code" autocomplete="off" required><button>Apply</button></form>
+ <p role="status" id="message"></p>
+ <div class="row discount"><span>Discount</span><span data-testid="discount" class="amount"></span></div>
+ <div class="row total"><span>Total</span><span data-testid="total" class="amount"></span></div>
+ </div>
+ </div>
+</section>
+</main>
+<footer><span>Fieldwork editions</span><span>Local demo · No payments</span></footer>
+<script>
+const version = '{{variant}}';
+const el = selector => document.querySelector(selector);
+const buy = el('#buy');
+if (version !== 'base') buy.textContent = 'Add print';
+const money = cents => '$' + (cents / 100).toFixed(2);
+let qty = 0, active = false, catalog;
+function render() {
+  el('#empty').hidden = true;
+  el('#items').hidden = false;
+  el('#count').textContent = qty + (qty === 1 ? ' print' : ' prints');
+  el('#item').textContent = 'Dune Light × ' + qty;
+  const subtotal = qty * catalog.unit;
+  const discount = active ? Math.round(subtotal * catalog.percent / 100) : 0;
+  el('[data-testid=subtotal]').textContent = money(subtotal);
+  el('[data-testid=discount]').textContent = money(discount);
+  el('[data-testid=total]').textContent = money(version === 'bug' ? subtotal : subtotal - discount);
+}
+buy.onclick = () => { qty++; render(); };
+el('form').onsubmit = e => {
+  e.preventDefault();
+  active = el('input').value.trim().toUpperCase() === 'PAPER10';
+  el('#message').textContent = active ? '10% discount applied' : 'Code not recognized';
+  render();
+};
+async function loadBasket(){
+  catalog = await (await fetch('/catalog')).json();
+  const key = new URLSearchParams(location.search).get('basket');
+  if (key) {
+    if (!/^[a-f0-9]{32}$/.test(key)) throw new Error('Invalid basket');
+    const response = await fetch('/api/baskets/' + key);
+    if (!response.ok) throw new Error('Missing basket');
+    qty = (await response.json()).quantity;
+    render();
+  }
+  buy.disabled = false;
+}
+loadBasket().catch(() => {el('#empty').textContent='Basket unavailable';});
+</script></body></html>

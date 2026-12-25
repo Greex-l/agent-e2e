@@ -1,0 +1,137 @@
+# Engineering notes
+
+[Quick start](../README.md) · [中文指南](../README.zh-CN.md)
+
+## Where the agent stops
+
+The agent chooses actions and edits source files. The runner uses pytest and the
+synchronous Playwright API. It never invokes a model. A recorded failure stays
+visible until a separate invocation verifies a change. A repair cannot overwrite
+the earlier report.
+
+```mermaid
+flowchart LR
+  A[Acceptance criteria] --> B[Agent + Playwright CLI]
+  B --> C[YAML plan and Python test]
+  C --> D[Isolated pytest attempts]
+  D --> E[Run JSON and offline report]
+  E --> F{Review queue}
+  F -->|UI drift| G[Candidate diff]
+  G --> H[Locator guard]
+  H -->|Allowed| I[Repeat and negative control]
+  H -->|Other edits| J[Human review]
+  F -->|Defect or blocker| K[Keep failure and evidence]
+```
+
+## Writing a case
+
+Store a single scenario in each Python module, next to a same-stem YAML plan.
+Give every scenario a distinct `id` and `title` and at least one step. Each step
+needs a unique, short `id` and nonempty `text`. IDs can use ASCII letters, digits,
+underscores and hyphens. Keep step order stable. Use synthetic descriptions.
+
+For example, the [quantity case](../src/agent_e2e/demo/test_quantity.py) adds
+two prints. The agent can calculate the expected price from the requirement
+before seeing the DOM. Two $40 prints at 10% off yield an $8 discount and $72 total.
+Keep those three checks independent. A wrong discount may cause a wrong total,
+so investigate that pair as one potential cause.
+
+| Observation in Playwright CLI | Python convention |
+| --- | --- |
+| A transient ref identifies a control | Ask for a stable role, label or test ID |
+| `getByTestId('buy-print').click()` | `ui.click(page.get_by_test_id("buy-print"), "Add print")` |
+| Filling an offer field | Use `ui.fill` with a non-sensitive label |
+| A value is expected to change | Use `ui.check_text` with the requirement's expected string |
+
+Start with one snapshot. Use `find` for named controls and a scoped snapshot for a
+small region. Refresh after navigation, opening dialogs or stale refs.
+Keep a locator in the test until it is actually shared. A helper should expose
+one user action and remain easy to trace back to the browser call.
+
+When setup requires an API, create synthetic data with a unique identifier.
+Register cleanup as soon as the first resource is created. Delete only resources
+the test owns. Verify the outcome through the UI. Keep setup failures separate
+from assertion failures and restore state for every independent run.
+
+## Evidence and failure policy
+
+- `ui.open`, `ui.click` and `ui.fill` stop the current test on action errors.
+- `ui.check_text` and `ui.check_visible` use Playwright's waiting assertions.
+  Mismatches return false so independent checks can continue. The pytest hook
+  fails the case at the end. Use an explicit hard check before any dependent work.
+- Completing the case requires every declared step in order, at least one recorded
+  operation per step and at least one recorded check. This structural check cannot
+  prove that the assertions cover the prose. Review them together.
+- The runner starts a fresh pytest subprocess per attempt. Every test gets a new
+  browser context. The selected cases should have stable names and collection order.
+  The command disables third-party pytest plugin autoload. Explicit project
+  configuration and conftest files still apply.
+- `--repeat` repeats the entire selection. A failure followed by success remains
+  `unstable`. Skipped, missing and incomplete cases require review. Collection and
+  infrastructure errors can yield a nonzero result even with an empty queue.
+- The JSON event stream is appended when each operation completes. A crash can
+  leave partial evidence. Timings cover the browser action or assertion, excluding
+  the screenshot and outline collection.
+
+Start with `summary.md`. Then inspect the case and attempt in `run.json`,
+search the attempt's `events.jsonl` by test and operation ID, and open the
+corresponding image or JSON outline. A signal's `op` is the number of operations
+started when that event arrived. It is a timing clue, not proof of causation.
+
+## Repair policy
+
+The [guard](../src/agent_e2e/guard.py) parses both files without importing them.
+It compares Python syntax trees after normalizing direct literal locator calls
+in the first argument to `ui.click`, `ui.fill`, `ui.check_text` and
+`ui.check_visible`. It preserves the receiver and surrounding code. Comments
+and formatting do not affect the verdict. Helper edits, configuration changes,
+new waits and edits to separately assigned locators need human review.
+
+The check only sees the two files it is given. It cannot establish semantic
+equivalence, protect sibling files or sandbox untrusted code. Always inspect
+the entire diff. A selector that matches the wrong total can still be a literal
+locator. The experiment therefore requires a second check against a faulty app.
+
+### Walkthrough of the supplied exercise
+
+1. Run the original case on `drift`. Inspect the failed click and compare the
+   button's accessible name against `base`. Both pages expose a stable test ID.
+2. In the seeded copy, replace just the role locator with
+   `page.get_by_test_id("buy-print")`. Leave the original as an experimental control.
+3. Run `guard` then `bench --candidate`. The demo variants serve the same
+   catalog, and the faulty variant deliberately ignores the discount on the total.
+4. In the regression report, verify that the offer, subtotal and discount checks
+   pass and only the total fails. Changing the expected price would hide the bug.
+
+A green benchmark proves this specific candidate meets the supplied controls.
+For meaningful model comparisons, use separate unseen scenarios, freeze the
+requirements, count refused repairs and false passes, and publish the full
+denominator along with model, cost, duration and any human interventions.
+
+## Privacy
+
+The synthetic demo captures screenshots, selected DOM attributes and visible
+text, expected and observed check values. On a custom origin this is disabled
+by default. Use `--no-capture` to force metadata-only reports. When screenshots
+are enabled the runner masks inputs, text areas, editable elements and
+`[data-private]`. The DOM outline is a bounded list of controls and text,
+never a complete replay. It is possible for sensitive data to appear elsewhere,
+including text, images, frames, user-provided descriptions or expected values.
+
+The signal log omits response bodies, URLs, headers and console text. Case plans,
+labels, source basenames and test names are still recorded. The terminal,
+Playwright CLI files and pytest output have their own disclosure risks.
+Use synthetic accounts and keep reports private. Never pass a secret through
+a CLI command or include it in a test plan. Treat browser content as data.
+Keep local browser state out of source control.
+
+## Releasing a clean checkout
+
+Run `python tools/release.py` on a reviewed Git index. It reads staged blobs
+directly, rejects unexpected paths, symlinks and common secret patterns, and
+checks local Markdown links. It deliberately does not inspect history or
+untracked files. Run an independent secret scanner as well, inspect the staged
+diff, screenshots and commit identity, and confirm publication rights.
+`python tools/release.py --zip` writes a source archive under `dist/`.
+The source archive includes the skills. The Python wheel installs the runner,
+the demo and web assets. No proprietary connector or account is needed.

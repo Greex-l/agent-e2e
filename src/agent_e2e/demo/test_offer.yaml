@@ -1,0 +1,9 @@
+id: PRINT-01
+title: Apply a studio discount
+steps:
+  - id: choose
+    text: Add one Dune Light print to an empty basket.
+  - id: redeem
+    text: Apply the PAPER10 offer.
+  - id: receipt
+    text: Verify the confirmation, $40.00 subtotal, $4.00 discount and $36.00 total.

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent E2E · Maintenance</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f4;color:#16333b;font:15px/1.5 'Segoe UI',Arial,sans-serif}
+header,main{padding:0 5vw}main{max-width:1750px;margin:auto auto 60px}header{padding-block:18px;display:flex;align-items:center;justify-content:space-between;background:#102830;color:#fff}
+b.brand{font:700 20px 'Segoe UI',Arial,sans-serif;letter-spacing:-.5px}b.brand i{font:bold 19px monospace;color:#123e36;background:#97e6bc;border-radius:6px;padding:3px 7px;margin-right:12px}
+a{color:#0b6655;text-underline-offset:3px}header a{color:#daebe5;margin-left:18px;text-decoration:none;font-size:14px}a:hover{text-decoration:underline}
+h1{font-size:clamp(29px,3.5vw,47px);font-weight:640;line-height:1.19;margin:8px 0 0;letter-spacing:-1.8px}h2{font-size:20px;margin:0;letter-spacing:-.6px}
+#intro,.bar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}#intro{margin:33px 0 22px}
+.kicker,th,code{font:12px/1.6 Consolas,monospace;letter-spacing:1px;text-transform:uppercase;color:#526875}
+.panel{border:1px solid #dce5e4;border-radius:12px;overflow:hidden;background:white}
+.numbers{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:23px}.metric{padding:16px 21px}
+.metric b{font-size:30px;line-height:1.2;display:block;font-weight:600;letter-spacing:-1px;margin-top:6px}.light{color:#576f76;font-size:13px}
+#rail{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0 25px}.wave{flex:1;min-width:165px;cursor:pointer;display:block;text-align:left;padding:15px 17px;color:inherit;font:inherit;background:white}
+.wave[aria-pressed=true]{outline:2px solid #1a685c;border-color:#1a685c;background:#f8fffb}
+.strip{display:flex;height:6px;border-radius:6px;overflow:hidden;margin:14px 0 9px}
+.strip span{background:#32a27a}.strip .red{background:#dc6846}.strip .amber{background:#e2ac40}
+.pill{padding:3px 9px;border-radius:20px;font-size:12px;font-weight:600;color:#925214;background:#fff1d4}
+.verified,.passed{background:#d7f4e9;color:#11614c}.blocked,.failed{background:#fee6df;color:#ab3e22}
+.info{padding:16px 20px;border-bottom:1px solid #dde6e5}.wrap{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(305px,1fr);gap:18px;align-items:start}
+.box{overflow-x:auto}table{width:100%;text-align:left;border-collapse:collapse;font-size:14px}td,th{padding:12px 16px;vertical-align:middle}
+th{font-size:11px;background:#f9fbfa;font-weight:600}tr+tr{border-top:1px solid #e9eeee}td:first-child{min-width:175px;overflow-wrap:anywhere}
+select{padding:7px 10px;border-radius:7px;border:1px solid #d4dedb;background:white;color:#1f444b}
+.entry{padding:18px 20px;border-bottom:1px solid #e8efed}.entry div+div{margin-top:9px}
+.note{padding:12px 16px;border-radius:7px;font-size:13px;background:#f2f6f6;overflow-wrap:anywhere}
+.links{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}
+#status{font-size:14px;padding:6px 16px}button:hover{border-color:#0b6655}
+@media(max-width:950px){.wrap{grid-template-columns:1fr}.numbers{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:620px){.numbers{grid-template-columns:repeat(2,1fr)}.metric{padding:11px}.metric b{font-size:22px}header a{margin-left:7px;font-size:12px}b.brand{font-size:16px}}
+</style></head><body>
+<header><b class="brand"><i>/›</i>Agent E2E</b><div><a href="progress.md">Progress ↗</a><a href="maintenance.json">Run JSON ↗</a></div></header>
+<main>
+<div id="intro"><div><div id="hint" class="kicker"></div><h1>Maintenance report</h1></div><span id="status"></span></div>
+<div class="numbers" id="metrics"></div>
+<h2>Regression waves</h2><div id="rail"></div>
+<div class="wrap">
+<div class="panel"><div class="bar info"><h2 id="heading">Case results</h2><select id="filter" aria-label="Filter cases">
+<option value="">All outcomes</option><option>unstable</option><option>failed</option><option>blocked</option><option>passed</option>
+</select></div>
+<div class="box"><table><thead><tr><th>Case</th><th>Outcome</th><th>Attempts</th><th>Evidence</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+<div class="panel"><div class="bar info"><h2>Review queue</h2><span class="light" id="count"></span></div><div id="issues"></div></div>
+</div>
+</main>
+<script type="application/json" id="payload">{{payload}}</script>
+<script>
+const $=id=>document.getElementById(id),data=JSON.parse($('payload').textContent),s=data.summary;
+function add(parent,type,cls,text){
+  const n=document.createElement(type); n.className=cls;n.textContent=text||'';parent.append(n);return n;
+}
+function link(parent,text,path){const n=add(parent,'a','',text+' ↗');n.href=path;return n;}
+$('hint').textContent='Environment / '+s.variant+'  ·  '+s.workers+' workers  ·  '+(s.proposer||'reference')+'  ·  '+s.seconds+'s';
+$('status').textContent=s.status.toUpperCase();$('status').className='pill '+s.status;
+for(const [name,value,note] of [
+ ['Coverage',s.total,'unique cases'],['Clean streak',s.streak+' / '+s.goal,'full-suite passes'],
+ ['Verified fixes',s.repaired+' / '+s.issues,'review items'],['Unstable',s.unstable,'mixed outcomes'],
+ ['API cleanup',s.cleaned+' / '+s.created,'verified / created']]){
+  const m=add($('metrics'),'div','panel metric');add(m,'div','kicker',name);add(m,'b','',String(value));add(m,'div','light',note);
+}
+let current;
+const buttons=[];
+function show(w){
+ current=w;buttons.forEach(([el,x])=>el.setAttribute('aria-pressed',x===w));$('rows').replaceChildren();
+ $('heading').textContent='Wave '+w.name.slice(-2)+' · '+w.groups+' shards';
+ for(const r of w.cases){
+   if($('filter').value&&r.status!==$('filter').value) continue;
+   const tr=add($('rows'),'tr','');const id=add(tr,'td','');
+   add(id,'strong','',r.id);add(id,'div','light',r.title);add(add(tr,'td',''),'span','pill '+r.status,r.status);
+   add(tr,'td','light',r.history.join(' → ')||'missing');
+   const target=add(tr,'td','');if(r.history.length)link(target,'Shard '+Number(r.folder.slice(-3)),r.folder+'/index.html');
+   else target.textContent='Unavailable';
+ }
+ if(!$('rows').children.length)add(add($('rows'),'tr',''),'td','light','No matching cases');
+}
+for(const w of data.waves){
+ const b=add($('rail'),'button','panel wave');buttons.push([b,w]);b.onclick=()=>show(w);
+ const title=add(b,'div','bar');add(title,'strong','','Wave '+w.name.slice(-2));add(title,'span','light',w.seconds+' s');
+ const bar=add(b,'div','strip');
+ for(const name of ['passed','unstable','blocked','failed']){
+   const n=w.cases.filter(c=>c.status===name).length;
+   if(n)add(bar,'span',name==='passed'?'':name==='unstable'?'amber':'red').style.width=(n/w.cases.length*100)+'%';
+ }
+ const bad=w.cases.filter(c=>c.status!=='passed').length;
+ add(b,'div','light',w.ok?w.cases.length+' passed · clean':bad+' to review · '+(w.cases.length-bad)+' passed');
+}
+$('count').textContent=s.issues+' recorded';
+if(!data.issues.length)add($('issues'),'div','entry light','No case failures recorded.');
+for(const item of data.issues){
+ const card=add($('issues'),'div','entry'),bar=add(card,'div','bar');
+ add(bar,'b','',item.id);add(bar,'span','pill '+item.result,item.result);
+ add(card,'div','light',item.wave+'  ·  '+item.status+'  ·  '+item.reason);
+ if(item.references.length)add(card,'div','note','Knowledge  /  '+item.references.join(' · '));
+ const links=add(card,'div','links');link(links,'Agent brief',item.folder+'/brief.json');
+ for(const a of item.attempts){
+  if(a.result==='verified'){link(links,'Patch',a.folder+'/change.diff');link(links,'Verify',a.folder+'/scope/index.html');}
+  if(a.result==='scope-failed'||a.result==='control-failed')link(links,'Rejected change',a.folder+'/scope/index.html');
+  if(a.result==='verified' && item.id==='PRINT-01' && data.demo)link(links,'Price control',a.folder+'/bug/index.html');
+ }
+}
+$('filter').onchange=()=>{if(current)show(current);};
+if(data.waves.length)show(data.waves[0]);
+</script>
+</body></html>

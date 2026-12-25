@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-e2e"
+version = "0.2.0"
+description = "Evidence-driven Playwright tests for coding agents and pytest"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["playwright>=1.58,<2", "pytest>=8.3,<10", "PyYAML>=6.0.2,<7", "numpy>=1.26,<3"]
+
+[project.optional-dependencies]
+dev = ["ruff>=0.12,<1", "build>=1.2,<2"]
+
+[project.scripts]
+agent-e2e = "agent_e2e.cli:main"
+
+[tool.setuptools.package-data]
+agent_e2e = ["web/*.html", "web/*.css", "web/*.js", "demo/*.py", "demo/*.yaml", "knowledge/*.md", "scenarios/*.py", "scenarios/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]

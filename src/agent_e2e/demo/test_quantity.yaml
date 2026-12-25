@@ -1,0 +1,9 @@
+id: PRINT-03
+title: Apply the offer to two prints
+steps:
+  - id: choose
+    text: Add Dune Light twice. The basket should contain two prints at $40.00 each.
+  - id: redeem
+    text: Apply PAPER10 to the complete basket.
+  - id: verify
+    text: Verify an $80.00 subtotal, an $8.00 discount and a $72.00 final total.
