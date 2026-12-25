@@ -67,7 +67,7 @@ triage 与 RAG
 | 知识检索 | 形如 `KnowledgeProvider` 的本地索引和可选 embedding 适配器 | 公开版简化 / Simplified | 语料小且为合成内容，远程服务只是可选接口 |
 | RAG 评测集与排序研究 | 检索分数和带 `file#line` 的引用结果 | 私有环境不公开 / Private environment | 不包含评测集、排序研究或私有指标，见[检索设计](retrieval.zh-CN.md) |
 | 定位器修复 guard 与负向对照 | `guard.py` 和 `bench.py` | 完整保留 / Completely retained | 业务预期值不在编辑白名单内 |
-| 不稳定失败根因分类 | 分片分类和 blocked 策略 | 公开版简化 / Simplified | 定位器、产品、执行和 fixture 类别是合成示例 |
+| 不稳定失败根因分类 | 分片分类和 blocked 策略 | 公开版简化 / Simplified | 定位器、产品、交互、执行和 fixture 类别是合成示例 |
 | 多 worker 套件执行 | `shards.py` 和 LPT 分区 | 完整保留 / Completely retained | worker 运行本地浏览器进程和冻结套件副本 |
 | 父子 Jenkins job 与报告聚合 | `jenkins.py` 和仅计数的 `Jenkinsfile` | 公开版简化 / Simplified | 不包含私有 job 名、节点或报告服务 |
 | 小时级会话续跑 | 维护 checkpoint JSON | 公开版简化 / Simplified | 公开 checkpoint 是本地有限状态，不包含守护进程或跨会话续跑 |
@@ -103,8 +103,10 @@ triage 与 RAG
 
 公开版有两条编写路径。Skill 路径中，编码 Agent 按 `author-e2e` 操作 Playwright CLI 并写出
 用例对。CLI 路径中，`agent-e2e author` 根据验收条件、引用段落和可选探索快照做一次有界
-模型调用，然后校验 AST/YAML 契约，并可选在 Chromium 中验证。`--verify` 失败会报告，
-但不会自动把失败反馈给模型重写。`author-fake` 只替换需求来源，仍需要配置生成端点。
+模型调用，然后校验 AST/YAML 契约，并可选在 Chromium 中验证。带 `--verify` 时，失败运行
+会整理成有界失败证据并回传模型重写；`--verify-retries` 默认为 1，最多 2 次。最后一次失败
+会如实报告，并保留最后生成的用例对供检查。`author-fake` 只替换需求来源，仍需要配置
+生成端点。
 
 私有系统用需求系统读写与状态回写、原始 CLI 源码归档、多步探索和多用例编写闭合了整条
 链路。这些能力保持私有，公开命令不暗示具备它们。

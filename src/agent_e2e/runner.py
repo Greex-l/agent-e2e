@@ -47,16 +47,20 @@ def summarize(attempts: list[dict]) -> dict:
             item["history"][index] = record["status"]
             for op in record["ops"]:
                 if op["status"] == "failed":
-                    item["failures"].append(
-                        {
-                            "attempt": folder,
-                            "operation": op["id"],
-                            "step": op["step"],
-                            "kind": op["kind"],
-                            "source": op["source"],
-                            "evidence": f"{folder}/" + op.get("after_dom", "events.jsonl"),
-                        }
-                    )
+                    failure = {
+                        "attempt": folder,
+                        "operation": op["id"],
+                        "step": op["step"],
+                        "kind": op["kind"],
+                        "label": op.get("label"),
+                        "source": op["source"],
+                        "error": op.get("error"),
+                        "evidence": f"{folder}/" + op.get("after_dom", "events.jsonl"),
+                    }
+                    for key in ("error_category", "expected", "actual"):
+                        if key in op:
+                            failure[key] = op[key]
+                    item["failures"].append(failure)
     cases = list(histories.values())
     for item in cases:
         states = set(item["history"])
@@ -71,6 +75,29 @@ def summarize(attempts: list[dict]) -> dict:
     clean = bool(cases) and all(t["status"] == "passed" for t in cases)
     ok = clean and all(a["exit"] == 0 for a in attempts)
     return {"ok": ok, "cases": cases, "exits": [a["exit"] for a in attempts]}
+
+
+def failure_evidence(data: dict, limit: int = 10) -> list[dict]:
+    """Return bounded, normalized failure facts for feedback or diagnosis."""
+    details = []
+    for attempt in data.get("attempts", []):
+        for record in attempt.get("cases", []):
+            for op in record.get("ops", []):
+                if op.get("status") != "failed":
+                    continue
+                item = {
+                    "operation": op.get("id"),
+                    "step": op.get("step"),
+                    "kind": op.get("kind"),
+                    "label": op.get("label"),
+                    "source": op.get("source"),
+                    "error": op.get("error"),
+                }
+                for key in ("error_category", "expected", "actual"):
+                    if key in op:
+                        item[key] = op[key]
+                details.append(item)
+    return details[:limit]
 
 
 def run_suite(

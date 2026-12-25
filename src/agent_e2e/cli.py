@@ -35,6 +35,12 @@ def parse_args(argv=None):
     author_cmd.add_argument(
         "--verify", action="store_true", help="Run the generated case in Chromium"
     )
+    author_cmd.add_argument(
+        "--verify-retries",
+        type=int,
+        default=1,
+        help="Bounded rewrite attempts after a verification failure (0-2)",
+    )
     author_cmd.add_argument("--variant", choices=VARIANTS, default="base")
     fake_author = commands.add_parser(
         "author-fake", help="Author one case from a local Markdown or JSON requirement"
@@ -46,6 +52,12 @@ def parse_args(argv=None):
     fake_author.add_argument("--snapshot", type=Path)
     fake_author.add_argument("--model", default=None)
     fake_author.add_argument("--verify", action="store_true")
+    fake_author.add_argument(
+        "--verify-retries",
+        type=int,
+        default=1,
+        help="Bounded rewrite attempts after a verification failure (0-2)",
+    )
     fake_author.add_argument("--variant", choices=VARIANTS, default="base")
     seed = commands.add_parser("seed", help="Copy the original test and plan into a new folder")
     seed.add_argument("folder", type=Path)
@@ -134,6 +146,8 @@ def parse_args(argv=None):
         parser.error("--use-model requires --start")
     if args.action == "jenkins" and not 1 <= args.deadline <= 86400:
         parser.error("Use a polling deadline between 1 and 86400 seconds")
+    if args.action in {"author", "author-fake"} and not 0 <= args.verify_retries <= 2:
+        parser.error("--verify-retries must be between 0 and 2")
     if args.action == "maintain":
         if args.base_url is not None and not args.suite:
             parser.error("Provide --suite when using --base-url")
@@ -191,39 +205,52 @@ def main(argv=None) -> int:
             print(f"Exploration transcript · {path}")
             return 0
         if args.action in {"author", "author-fake"}:
-            from .author import author, author_from_requirement
+            from .author import author_with_verification
             from .providers import OpenAICompatible
 
             client, model = OpenAICompatible.from_env("generation")
             if args.model:
                 model = args.model
             snapshot = args.snapshot.read_text(encoding="utf-8") if args.snapshot else ""
+            requirement = None
             if args.action == "author-fake":
                 from .requirements import FakeRequirementProvider
 
-                py, yaml, evidence = author_from_requirement(
-                    FakeRequirementProvider(args.requirement),
-                    args.key,
-                    args.out,
-                    client,
-                    model,
-                    snapshot,
-                    args.db,
-                )
+                requirement = FakeRequirementProvider(args.requirement).get(args.key)
+                criteria = requirement.acceptance_criteria
             else:
-                py, yaml, evidence = author(
-                    args.criteria, args.out, client, model, snapshot, args.db
-                )
-            result = {"python": str(py), "yaml": str(yaml), "sources": len(evidence)}
+                criteria = args.criteria
+            verify = None
             if args.verify:
-                result.update(
-                    run_suite(
-                        [str(py)],
-                        args.out / "author-verification",
+
+                def verify_case(path):
+                    return run_suite(
+                        [str(path)],
+                        directory(args.out, "author-verification"),
                         variant=args.variant,
                         capture=False,
                     )
-                )
+
+                verify = verify_case
+            py, yaml, evidence, verification, attempts = author_with_verification(
+                criteria,
+                args.out,
+                client,
+                model,
+                snapshot,
+                args.db,
+                requirement=requirement,
+                verify=verify,
+                retries=args.verify_retries if args.verify else 0,
+            )
+            result = {
+                "python": str(py),
+                "yaml": str(yaml),
+                "sources": len(evidence),
+                "generation_attempts": attempts,
+            }
+            if verification is not None:
+                result.update(verification)
                 print(json.dumps(result, ensure_ascii=False))
                 return 0 if result["ok"] else 1
             print(json.dumps(result, ensure_ascii=False))

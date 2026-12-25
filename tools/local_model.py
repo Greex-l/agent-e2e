@@ -42,7 +42,10 @@ def propose(packet, selector=predict):
     if packet["category"] != "locator-review" or not packet["sources"] or not packet["failures"]:
         return review
     event = packet["failures"][0]
-    if event["kind"] not in {"click", "fill"} or event.get("error") != "TimeoutError":
+    category = event.get("error_category")
+    if event["kind"] not in {"click", "fill"} or (
+        event.get("error") != "TimeoutError" and category not in {"timeout", "strict-mode"}
+    ):
         return review
     code = packet["source"]
     line = int(event["source"].rsplit(":", 1)[-1])

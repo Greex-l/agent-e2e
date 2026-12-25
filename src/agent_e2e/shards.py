@@ -134,8 +134,12 @@ def classify(record: dict):
         return "unresolved"
     if bad["kind"].startswith("check_"):
         return "product-review"
-    if bad["kind"] in {"click", "fill"} and bad.get("error") == "TimeoutError":
-        return "locator-review"
+    if bad["kind"] in {"click", "fill"}:
+        category = bad.get("error_category")
+        if category in {"intercepted", "detached", "not-actionable"}:
+            return "interaction-review"
+        if bad.get("error") == "TimeoutError" or category in {"timeout", "strict-mode"}:
+            return "locator-review"
     return "execution"
 
 

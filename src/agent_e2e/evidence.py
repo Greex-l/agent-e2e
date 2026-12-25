@@ -38,6 +38,26 @@ def load_plan(path: Path) -> dict:
     return plan
 
 
+def error_category(exc: Exception) -> str:
+    """Map a browser error to a small stable category without storing its message."""
+    if isinstance(exc, AssertionError):
+        return "assertion"
+    text = str(exc).lower()
+    if "strict mode violation" in text:
+        return "strict-mode"
+    if "intercepts pointer events" in text:
+        return "intercepted"
+    if "detached" in text:
+        return "detached"
+    if type(exc).__name__ == "TimeoutError" or "timeout" in text:
+        return "timeout"
+    if "not visible" in text or "not enabled" in text or "not attached" in text:
+        return "not-actionable"
+    if "net::err" in text or "err_" in text:
+        return "network"
+    return "other"
+
+
 # A read-only outline, never raw HTML or input values. Text is still sensitive.
 OUTLINE = """() => Array.from(document.querySelectorAll(
   'button,a,h1,h2,h3,input,select,textarea,[role],[data-testid]'
@@ -155,6 +175,7 @@ class Session:
             return True
         except Exception as exc:
             event["error"] = type(exc).__name__
+            event["error_category"] = error_category(exc)
             if isinstance(exc, AssertionError) and kind.startswith("check_"):
                 return False
             raise

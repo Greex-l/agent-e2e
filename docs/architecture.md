@@ -69,7 +69,7 @@ accounts, providers, code or measurements.
 | Knowledge retrieval | `KnowledgeProvider`-shaped local index and optional embedding adapter | Simplified / 公开版简化 | The corpus is small and synthetic. Remote services are optional interfaces |
 | RAG evaluation set and ranking studies | Retrieval scores and cited `file#line` results | Private environment / 私有环境不公开 | No evaluation set, ranking study or private measurements are included. See [retrieval design](retrieval.md) |
 | Locator repair guard and negative controls | `guard.py` and `bench.py` | Completely retained / 完整保留 | Business expected values remain outside the edit whitelist |
-| Flaky root-cause categories | Shard classification and blocked policy | Simplified / 公开版简化 | Locator, product, execution and fixture categories are synthetic examples |
+| Flaky root-cause categories | Shard classification and blocked policy | Simplified / 公开版简化 | Locator, product, interaction, execution and fixture categories are synthetic examples |
 | Multi-worker suite execution | `shards.py` and LPT partitioning | Completely retained / 完整保留 | Workers run local browser processes and frozen suite copies |
 | Parent and child Jenkins jobs with aggregation | `jenkins.py` and count-only `Jenkinsfile` | Simplified / 公开版简化 | No private job names, agents or report services are included |
 | Hour-scale session resume | Maintenance checkpoint JSON | Simplified / 公开版简化 | The public checkpoint is local and finite. No daemon or cross-session resume is shipped |
@@ -115,9 +115,11 @@ Two authoring paths are public. In the skill-driven path a coding agent follows
 `author-e2e`, drives Playwright CLI and writes the case pair. In the CLI path
 `agent-e2e author` performs one bounded model call from criteria, cited passages
 and an optional exploration snapshot, then validates AST/YAML contracts and can
-verify in Chromium. A `--verify` failure is reported but is not automatically fed
-back to the model for a rewrite. `author-fake` swaps only the requirement source
-and still requires the configured generation endpoint.
+verify in Chromium. With `--verify`, a failing run is summarized into bounded
+failure evidence and fed back for a rewrite; `--verify-retries` defaults to 1 and
+is capped at 2. The last failure is reported and the last generated pair stays on
+disk for inspection. `author-fake` swaps only the requirement source and still
+requires the configured generation endpoint.
 
 The private system closed the loop with requirement-tracker read and status
 write-back, archived raw CLI source for provenance, multi-step exploration and

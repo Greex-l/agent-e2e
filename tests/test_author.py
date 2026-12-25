@@ -2,7 +2,12 @@ import json
 
 import pytest
 
-from agent_e2e.author import author, author_from_requirement, validate_case
+from agent_e2e.author import (
+    author,
+    author_from_requirement,
+    author_with_verification,
+    validate_case,
+)
 from agent_e2e.requirements import Requirement
 
 GOOD = {
@@ -37,7 +42,59 @@ def test_author_cli_help_mentions_verification():
     from agent_e2e.cli import parse_args
 
     args = parse_args(["author", "criteria", "--verify"])
-    assert args.verify and args.variant == "base"
+    assert args.verify and args.variant == "base" and args.verify_retries == 1
+    with pytest.raises(SystemExit):
+        parse_args(["author", "criteria", "--verify-retries", "3"])
+
+
+def test_author_feeds_verification_failure_back_into_bounded_retry(tmp_path):
+    calls = []
+
+    class Client:
+        def chat(self, messages, model):
+            payload = json.loads(messages[1]["content"])
+            calls.append(payload)
+            return json.dumps(GOOD)
+
+    def verify(py):
+        if len(calls) == 1:
+            return {
+                "ok": False,
+                "attempts": [
+                    {
+                        "cases": [
+                            {
+                                "ops": [
+                                    {
+                                        "id": "op-001",
+                                        "step": "open",
+                                        "kind": "check_text",
+                                        "label": "Total",
+                                        "source": "test.py:5",
+                                        "status": "failed",
+                                        "error": "AssertionError",
+                                        "error_category": "assertion",
+                                        "expected": "$36.00",
+                                        "actual": "$40.00",
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ],
+            }
+        return {"ok": True}
+
+    py, yaml, _, result, attempts = author_with_verification(
+        "discount total", tmp_path, Client(), "demo", verify=verify, retries=1
+    )
+    assert result["ok"] and attempts == 2 and py.is_file() and yaml.is_file()
+    assert len(calls) == 2
+    assert "verification_failures" not in calls[0]
+    failure = calls[1]["verification_failures"][0]
+    assert failure["kind"] == "check_text" and failure["expected"] == "$36.00"
+    with pytest.raises(ValueError, match="retries"):
+        author_with_verification("discount total", tmp_path, Client(), "demo", retries=3)
 
 
 @pytest.mark.parametrize(

@@ -137,10 +137,10 @@ title in the generated plan.
 agent-e2e author-fake examples/fake-requirement.md --out cases --verify
 ```
 
-`agent-e2e author` is one bounded model call; a `--verify` failure is reported
-but not automatically fed back for a rewrite. Requirement-tracker read/write,
-archived raw CLI source and multi-case authoring stay private; see
-[generation boundaries](docs/architecture.md#generation-boundaries).
+With `--verify`, a failing run is summarized into bounded failure evidence and
+fed back for a rewrite; `--verify-retries` defaults to 1 and is capped at 2.
+Requirement-tracker read/write, archived raw CLI source and multi-case authoring
+stay private; see [generation boundaries](docs/architecture.md#generation-boundaries).
 
 ## Run, triage, repair and maintain
 
@@ -191,7 +191,7 @@ A failing attempt keeps every operation and the expected/actual values:
 Attempts: 1
 
 - PRINT-01 · failed · failed
-  - receipt / op-008 · check_text at test_offer.py:16 · evidence: attempt-01/case-001/op-008-after.json
+  - receipt / op-008 · check_text at test_offer.py:16 · assertion · evidence: attempt-01/case-001/op-008-after.json
 
 pytest exits: [1]
 ```

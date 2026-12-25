@@ -86,25 +86,33 @@ started when that event arrived. It is a timing clue, not proof of causation.
 | --- | --- | --- |
 | `fixture` | setup or teardown phase did not pass | suspend and review |
 | `product-review` | first failed operation is a `check_*` assertion | suspend; keep the expected/actual evidence |
-| `locator-review` | `click` or `fill` failed with `TimeoutError` | eligible for a guarded locator proposal |
+| `locator-review` | `click` or `fill` failed with `TimeoutError`, `timeout` or `strict-mode` category | eligible for a guarded locator proposal |
+| `interaction-review` | `click` or `fill` failed with `intercepted`, `detached` or `not-actionable` category | suspend and review |
 | `execution` | any other failed operation or error | suspend and review |
 
-The public loop auto-repairs only `locator-review` timeout cases. Strict-mode
-violations, intercepted clicks, data-readiness races, pagination or search races,
-network 5xx responses and shared-helper changes are suspended for human or agent
-review rather than guessed at. The private system covered more of these patterns
-with evidence-first analysis by a coding agent; the public repository documents
-the narrower boundary instead of claiming general repair coverage.
+Failed operations record `error_category` as a small stable enum (`assertion`,
+`strict-mode`, `intercepted`, `detached`, `timeout`, `not-actionable`, `network`,
+`other`) without storing the raw error message. `run.json` failure summaries and
+the review queue carry `label`, `error`, `error_category` and, when capture is
+enabled, `expected` and `actual`.
+
+The public loop auto-repairs only `locator-review` cases. Intercepted clicks,
+detached elements, data-readiness races, pagination or search races, network 5xx
+responses and shared-helper changes are suspended for human or agent review rather
+than guessed at. The private system covered more of these patterns with
+evidence-first analysis by a coding agent; the public repository documents the
+narrower boundary instead of claiming general repair coverage.
 
 ## Reporting boundaries
 
 The public report is a single-language offline HTML page plus `run.json`,
 `summary.md`, per-attempt `events.jsonl` and optional screenshots or DOM
-outlines. It does not include video, separate `console.jsonl` or `network.jsonl`
-files, bilingual switching, `latest` or backup rotation, or cross-job report
-aggregation. Those capabilities existed in the private reporting system; the
-public design keeps the evidence needed to diagnose the supplied exercises and
-to keep artifacts small.
+outlines. Failure entries keep the failed operation, label, error type, error
+category and, when capture is enabled, expected and actual values. It does not
+include video, separate `console.jsonl` or `network.jsonl` files, bilingual
+switching, `latest` or backup rotation, or cross-job report aggregation. Those
+capabilities existed in the private reporting system; the public design keeps the
+evidence needed to diagnose the supplied exercises and to keep artifacts small.
 
 ## Repair policy
 

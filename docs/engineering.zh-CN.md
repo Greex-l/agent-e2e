@@ -75,18 +75,25 @@ flowchart LR
 | --- | --- | --- |
 | `fixture` | setup 或 teardown 阶段未通过 | 挂起并复核 |
 | `product-review` | 第一个失败操作是 `check_*` 断言 | 挂起，保留 expected/actual 证据 |
-| `locator-review` | `click` 或 `fill` 以 `TimeoutError` 失败 | 进入受 guard 约束的定位器提案 |
+| `locator-review` | `click` 或 `fill` 以 `TimeoutError`、`timeout` 或 `strict-mode` 类别失败 | 进入受 guard 约束的定位器提案 |
+| `interaction-review` | `click` 或 `fill` 以 `intercepted`、`detached` 或 `not-actionable` 类别失败 | 挂起并复核 |
 | `execution` | 其他失败操作或错误 | 挂起并复核 |
 
-公开版循环只自动修复 `locator-review` 超时。strict mode 多元素匹配、点击被遮挡、数据
-未就绪竞态、分页或搜索竞态、网络 5xx、共享 helper 修改都会挂起，交给人工或 Agent 复核，
-而不是猜测修复。私有系统由编码 Agent 用“证据先行”的方式覆盖了更多模式；公开仓库明确
-写出较窄的边界，不声称具备通用自动修复率。
+失败操作会记录 `error_category` 小枚举（`assertion`、`strict-mode`、`intercepted`、
+`detached`、`timeout`、`not-actionable`、`network`、`other`），不保存原始错误消息。
+`run.json` 的失败摘要和复核队列会带上 `label`、`error`、`error_category`，开启采集时
+还会带上 `expected` 和 `actual`。
+
+公开版循环只自动修复 `locator-review`。点击被遮挡、元素 detached、数据未就绪竞态、
+分页或搜索竞态、网络 5xx、共享 helper 修改都会挂起，交给人工或 Agent 复核，而不是猜测
+修复。私有系统由编码 Agent 用“证据先行”的方式覆盖了更多模式；公开仓库明确写出较窄的
+边界，不声称具备通用自动修复率。
 
 ## 报告边界
 
 公开版报告是单语离线 HTML，加上 `run.json`、`summary.md`、每次尝试的 `events.jsonl`
-和可选截图或 DOM 摘要。它不包含视频、独立的 `console.jsonl` / `network.jsonl`、
+和可选截图或 DOM 摘要。失败项保留失败操作、标签、错误类型、错误类别，开启采集时还保留
+expected 和 actual 值。它不包含视频、独立的 `console.jsonl` / `network.jsonl`、
 中英文切换、`latest` / 备份轮转或跨 job 报告聚合。这些能力存在于私有报告系统；公开版
 只保留诊断内置演练所需证据，并控制产物大小。
 

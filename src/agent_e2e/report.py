@@ -17,10 +17,12 @@ def render(out: Path, data: dict):
     for case in data["cases"]:
         lines.append(f"- {case['case']} · {case['status']} · {' → '.join(case['history'])}")
         for error in case["failures"]:
-            lines.append(
-                f"  - {error['step']} / {error['operation']} · "
-                f"{error['kind']} at {error['source']} · [evidence]({error['evidence']})"
+            detail = (
+                f"  - {error['step']} / {error['operation']} · {error['kind']} at {error['source']}"
             )
+            if error.get("error_category"):
+                detail += f" · {error['error_category']}"
+            lines.append(detail + f" · [evidence]({error['evidence']})")
     if not data["cases"]:
         lines.append("No cases recorded. Inspect pytest collection and process exit codes.")
     lines.extend(["", f"pytest exits: {data['exits']}", ""])

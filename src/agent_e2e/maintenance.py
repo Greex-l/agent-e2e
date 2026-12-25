@@ -16,7 +16,7 @@ from .evidence import load_plan
 from .guard import verdict
 from .report import save_json
 from .retrieval import library
-from .runner import child_env, run_suite
+from .runner import child_env, failure_evidence, run_suite
 from .shards import prepare, read_timings, wave
 from .summary import checkpoint
 
@@ -89,28 +89,6 @@ def suggest(options, packet, source, cycle):
     return None
 
 
-def _failure_details(data):
-    details = []
-    for attempt in data.get("attempts", []):
-        for record in attempt.get("cases", []):
-            for op in record.get("ops", []):
-                if op.get("status") != "failed":
-                    continue
-                item = {
-                    "operation": op.get("id"),
-                    "step": op.get("step"),
-                    "kind": op.get("kind"),
-                    "label": op.get("label"),
-                    "source": op.get("source"),
-                    "error": op.get("error"),
-                }
-                for key in ("expected", "actual"):
-                    if key in op:
-                        item[key] = op[key]
-                details.append(item)
-    return details[:10]
-
-
 def check_edit(options, root, name, case, candidate, original, suite_root):
     if not isinstance(candidate, str) or not candidate or candidate == original:
         return "no-proposal", {}
@@ -131,7 +109,7 @@ def check_edit(options, root, name, case, candidate, original, suite_root):
             suite_root=suite_root,
         )
         if not verify["ok"]:
-            return "scope-failed", {"failures": _failure_details(verify)}
+            return "scope-failed", {"failures": failure_evidence(verify)}
         if not options.suite and not options.base_url and case.key == "PRINT-01":
             base = run_suite(
                 [str(case.file)],
@@ -143,7 +121,7 @@ def check_edit(options, root, name, case, candidate, original, suite_root):
             if not base["ok"]:
                 return "control-failed", {
                     "control": "base",
-                    "failures": _failure_details(base),
+                    "failures": failure_evidence(base),
                 }
             negative = run_suite(
                 [str(case.file)],
@@ -156,7 +134,7 @@ def check_edit(options, root, name, case, candidate, original, suite_root):
             if not matches(negative, "regression", 1):
                 return "control-failed", {
                     "control": "negative",
-                    "failures": _failure_details(negative),
+                    "failures": failure_evidence(negative),
                 }
         rel = case.file.relative_to(suite_root).as_posix()
         diff = difflib.unified_diff(

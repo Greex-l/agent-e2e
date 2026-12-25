@@ -232,4 +232,5 @@ print(json.dumps({"decision": "repair", "candidate": candidate}))
     assert [item["round"] for item in rounds] == [1, 2]
     assert "missing-control" in rounds[1]["previous_candidate"]
     assert rounds[1]["previous_failures"][0]["kind"] == "click"
+    assert rounds[1]["previous_failures"][0]["error_category"] == "timeout"
     assert next(root.rglob("change.diff")).is_file()

@@ -125,8 +125,8 @@ Markdown 或 JSON 文件读取需求而不接入 Jira，并保留需求 key 和 
 agent-e2e author-fake examples/fake-requirement.md --out cases --verify
 ```
 
-`agent-e2e author` 是一次有界模型调用；`--verify` 失败会报告，但不会自动把失败反馈给
-模型重写。需求系统读写与回写、原始 CLI 源码归档和多用例编写保持私有，详见
+带 `--verify` 时，失败运行会整理成有界失败证据并回传给模型重写；`--verify-retries`
+默认为 1，最多 2 次。需求系统读写与回写、原始 CLI 源码归档和多用例编写保持私有，详见
 [生成链路边界](docs/architecture.zh-CN.md#生成链路边界)。
 
 ## 执行、诊断、修复和维护
@@ -173,7 +173,7 @@ pytest exits: [0]
 Attempts: 1
 
 - PRINT-01 · failed · failed
-  - receipt / op-008 · check_text at test_offer.py:16 · evidence: attempt-01/case-001/op-008-after.json
+  - receipt / op-008 · check_text at test_offer.py:16 · assertion · evidence: attempt-01/case-001/op-008-after.json
 
 pytest exits: [1]
 ```
