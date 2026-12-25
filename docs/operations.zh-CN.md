@@ -1,6 +1,6 @@
 # 无人值守运行手册
 
-[English](operations.md) · [安装](../README.zh-CN.md#五分钟上手) · [批量维护 Skill](../.agents/skills/maintain-e2e/SKILL.md)
+[English](operations.md) · [安装](../README.zh-CN.md#快速开始) · [架构说明](architecture.zh-CN.md) · [批量维护 Skill](../.agents/skills/maintain-e2e/SKILL.md)
 
 ## 一次回归是怎样完成的
 
@@ -72,6 +72,8 @@ agent-e2e maintain --variant intermittent --workers 5 --shards 10 --baskets 100 
 每轮和每次修复决策都会保存进度。中断后重新执行，`--history` 只复用耗时，不沿用旧补丁和通过次数。
 
 ## 检索与引用
+
+更完整的私有混合检索设计、排序取舍和公开索引边界见[检索设计](retrieval.zh-CN.md)。
 
 `agent-e2e index notes --output .agent-e2e/team.npz` 会读取指定目录的 Markdown。
 之后在 `search` 和 `maintain` 上加 `--db .agent-e2e/team.npz`。修改知识库后重新建索引。

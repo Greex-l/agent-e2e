@@ -1,6 +1,6 @@
 # Engineering notes
 
-[Quick start](../README.md) · [中文指南](../README.zh-CN.md)
+[Quick start](../README.md) · [Architecture](architecture.md) · [简体中文](engineering.zh-CN.md)
 
 ## Where the agent stops
 
@@ -77,6 +77,34 @@ Start with `summary.md`. Then inspect the case and attempt in `run.json`,
 search the attempt's `events.jsonl` by test and operation ID, and open the
 corresponding image or JSON outline. A signal's `op` is the number of operations
 started when that event arrived. It is a timing clue, not proof of causation.
+
+## Failure taxonomy
+
+`shards.py` classifies each failed case from recorded evidence:
+
+| Category | Signal | Public maintenance action |
+| --- | --- | --- |
+| `fixture` | setup or teardown phase did not pass | suspend and review |
+| `product-review` | first failed operation is a `check_*` assertion | suspend; keep the expected/actual evidence |
+| `locator-review` | `click` or `fill` failed with `TimeoutError` | eligible for a guarded locator proposal |
+| `execution` | any other failed operation or error | suspend and review |
+
+The public loop auto-repairs only `locator-review` timeout cases. Strict-mode
+violations, intercepted clicks, data-readiness races, pagination or search races,
+network 5xx responses and shared-helper changes are suspended for human or agent
+review rather than guessed at. The private system covered more of these patterns
+with evidence-first analysis by a coding agent; the public repository documents
+the narrower boundary instead of claiming general repair coverage.
+
+## Reporting boundaries
+
+The public report is a single-language offline HTML page plus `run.json`,
+`summary.md`, per-attempt `events.jsonl` and optional screenshots or DOM
+outlines. It does not include video, separate `console.jsonl` or `network.jsonl`
+files, bilingual switching, `latest` or backup rotation, or cross-job report
+aggregation. Those capabilities existed in the private reporting system; the
+public design keeps the evidence needed to diagnose the supplied exercises and
+to keep artifacts small.
 
 ## Repair policy
 

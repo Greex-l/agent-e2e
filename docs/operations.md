@@ -1,6 +1,6 @@
 # Operating Agent E2E
 
-[简体中文](operations.zh-CN.md) · [Quick start](../README.md#quick-start) · [Maintenance skill](../.agents/skills/maintain-e2e/SKILL.md)
+[简体中文](operations.zh-CN.md) · [Quick start](../README.md#quick-start) · [Architecture](architecture.md) · [Maintenance skill](../.agents/skills/maintain-e2e/SKILL.md)
 
 ## Where decisions happen
 
@@ -78,6 +78,9 @@ and decision. Restart interrupted runs from the original cases. `--history` read
 timings only. It never restores an old streak or applies a patch.
 
 ## Retrieval and local inference
+
+See [retrieval design](retrieval.md) for the private hybrid-retrieval design,
+ranking study and the boundary of the public index.
 
 `agent-e2e index notes --output .agent-e2e/team.npz` indexes a trusted Markdown
 folder. Use `--db .agent-e2e/team.npz` for both search and maintenance.

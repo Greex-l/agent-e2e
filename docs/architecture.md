@@ -1,5 +1,7 @@
 # Architecture
 
+[简体中文](architecture.zh-CN.md) · [Quick start](../README.md) · [Engineering](engineering.md) · [Exploration design](exploration.md) · [Retrieval design](retrieval.md)
+
 Agent E2E is a public, synthetic implementation of an Agent-driven E2E workflow.
 The layers have narrow responsibilities so a model can help with authoring and
 repair while normal execution stays deterministic.
@@ -59,18 +61,18 @@ accounts, providers, code or measurements.
 | --- | --- | --- | --- |
 | Requirement and test-step source | `RequirementProvider`, `FakeRequirementProvider` | Interface abstraction / 仅提供接口抽象 | The fake provider reads local Markdown or JSON. No Jira connection is included |
 | Requirement to case archive and write-back | Reserved `CaseArchive` contract and local filesystem output | Private environment / 私有环境不公开 | The public flow writes a local pair. External status write-back stays private |
-| Interactive Portal exploration state machine | `explorer.py` | Simplified / 公开版简化 | The public explorer performs bounded `open` and `snapshot` commands |
+| Interactive Portal exploration | `explorer.py` | Simplified / 公开版简化 | The public explorer performs bounded `open`, `snapshot` and `close` commands. The private exploration state machine is described in [exploration design](exploration.md) only |
 | Multiple feature authoring | `author.py` plus one case per output folder | Simplified / 公开版简化 | The public command authors one case per invocation |
 | Environment, profile, tenant and authentication isolation | Loopback shop and `--base-url` validation | Private environment / 私有环境不公开 | No enterprise profiles, login systems or credentials are shipped |
 | API data preparation and ownership | Reserved `DataFactory` contract and `api.seed_basket` | Simplified / 公开版简化 | The example owns a synthetic basket and verifies a 404 after deletion |
 | UI assertion and API setup separation | Scenario fixtures and browser assertions | Completely retained / 完整保留 | API responses cannot replace required UI checks |
 | Knowledge retrieval | `KnowledgeProvider`-shaped local index and optional embedding adapter | Simplified / 公开版简化 | The corpus is small and synthetic. Remote services are optional interfaces |
-| RAG evaluation set and ranking studies | Retrieval scores and cited `file#line` results | Interface abstraction / 仅提供接口抽象 | The public repository does not claim private evaluation data or results |
+| RAG evaluation set and ranking studies | Retrieval scores and cited `file#line` results | Private environment / 私有环境不公开 | No evaluation set, ranking study or private measurements are included. See [retrieval design](retrieval.md) |
 | Locator repair guard and negative controls | `guard.py` and `bench.py` | Completely retained / 完整保留 | Business expected values remain outside the edit whitelist |
 | Flaky root-cause categories | Shard classification and blocked policy | Simplified / 公开版简化 | Locator, product, execution and fixture categories are synthetic examples |
 | Multi-worker suite execution | `shards.py` and LPT partitioning | Completely retained / 完整保留 | Workers run local browser processes and frozen suite copies |
 | Parent and child Jenkins jobs with aggregation | `jenkins.py` and count-only `Jenkinsfile` | Simplified / 公开版简化 | No private job names, agents or report services are included |
-| Hour-scale session resume | Maintenance checkpoint JSON | Interface abstraction / 仅提供接口抽象 | The public checkpoint is local and finite. No daemon or remote session is shipped |
+| Hour-scale session resume | Maintenance checkpoint JSON | Simplified / 公开版简化 | The public checkpoint is local and finite. No daemon or cross-session resume is shipped |
 | Bilingual report, backups and enterprise publishing | Offline HTML plus reserved `ReportPublisher` contract | Simplified / 公开版简化 | No external report publisher or private storage is connected |
 
 The status labels have explicit meanings. `Completely retained / 完整保留` names
@@ -107,6 +109,21 @@ candidate and its failure evidence. Verified locator patches advance to the
 combined recheck while suspended items remain visible and prevent a verified
 verdict; when only suspended items remain, the run stops and reports them.
 
+## Generation boundaries
+
+Two authoring paths are public. In the skill-driven path a coding agent follows
+`author-e2e`, drives Playwright CLI and writes the case pair. In the CLI path
+`agent-e2e author` performs one bounded model call from criteria, cited passages
+and an optional exploration snapshot, then validates AST/YAML contracts and can
+verify in Chromium. A `--verify` failure is reported but is not automatically fed
+back to the model for a rewrite. `author-fake` swaps only the requirement source
+and still requires the configured generation endpoint.
+
+The private system closed the loop with requirement-tracker read and status
+write-back, archived raw CLI source for provenance, multi-step exploration and
+multi-case authoring. Those capabilities stay private and are not implied by the
+public commands.
+
 ## Extension points
 
 The public author flow accepts a `RequirementProvider` (`FakeRequirementProvider`
@@ -117,3 +134,11 @@ private integrations: the public CLI writes the filesystem and offline reports
 directly. Implementations should keep secrets in the environment or an approved
 secret store. They should pass synthetic tests through the same AST, YAML,
 browser and cleanup checks before any external publishing step.
+
+## Further reading
+
+- [Engineering notes](engineering.md): evidence, failure policy, failure taxonomy and privacy.
+- [Exploration design](exploration.md): the private exploration state machine and its public boundary.
+- [Retrieval design](retrieval.md): hybrid retrieval, ranking studies and the public index.
+- [Operations](operations.md): shards, repair loop, Jenkins and observed exercises.
+- [Operations (Chinese)](operations.zh-CN.md) and [Architecture (Chinese)](architecture.zh-CN.md).

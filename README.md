@@ -1,6 +1,8 @@
 # Agent E2E
 
-[简体中文](README.zh-CN.md) · [Architecture](docs/architecture.md) · [Operations](docs/operations.md) · [Author skill](.agents/skills/author-e2e/SKILL.md) · [Repair skill](.agents/skills/repair-e2e/SKILL.md) · [Maintain skill](.agents/skills/maintain-e2e/SKILL.md)
+[简体中文](README.zh-CN.md) · [Architecture](docs/architecture.md) · [Engineering](docs/engineering.md) · [Exploration](docs/exploration.md) · [Retrieval](docs/retrieval.md) · [Operations](docs/operations.md)
+
+Skills: [author-e2e](.agents/skills/author-e2e/SKILL.md) · [repair-e2e](.agents/skills/repair-e2e/SKILL.md) · [maintain-e2e](.agents/skills/maintain-e2e/SKILL.md) · [Contributing](CONTRIBUTING.md)
 
 **Agent-driven E2E testing framework for authoring, repairing and unattended maintenance.**
 
@@ -15,6 +17,38 @@ workflow is reproducible without an account, a remote test system or a model
 key. The public implementation is an intentional abstraction of a larger
 enterprise system. The [architecture guide](docs/architecture.md) describes
 what is retained, simplified, or private.
+
+## Contents
+
+- [Concepts and terms](#concepts-and-terms)
+- [The complete flow](#the-complete-flow)
+- [Quick start](#quick-start)
+- [Repository layout](#repository-layout)
+- [Explore and author](#explore-and-author)
+- [Run, triage, repair and maintain](#run-triage-repair-and-maintain)
+- [What you will see](#what-you-will-see)
+- [Evidence and boundaries](#evidence-and-boundaries)
+- [Design notes and further reading](#design-notes-and-further-reading)
+- [Development checks](#development-checks)
+
+## Concepts and terms
+
+- **Case pair**: a same-stem Python test and YAML plan describing one scenario.
+  YAML step IDs and `with ui.step(...)` blocks must match in order.
+- **Snapshot**: a bounded Playwright CLI observation of the page during
+  exploration. Temporary refs and browser state are not copied into tests.
+- **AST and YAML contract**: the author validator checks one test function,
+  allowed operations, no imports, classes or sleeps, and aligned step IDs.
+- **Guard**: an AST diff check that permits only literal locator edits in known
+  UI calls. Expected values, control flow and helpers stay outside the whitelist.
+- **Negative control**: a candidate repair is also run against a deliberately
+  faulty app version and must still fail the expected business check.
+- **Knowledge index (RAG)**: cited notes retrieved with BM25, TF-IDF/SVD and RRF,
+  optionally fused with an embedding index.
+- **Triage**: turning run evidence into a review queue. A fail-then-pass history
+  is `unstable`, never green.
+- **Wave and clean streak**: one full-suite run is a wave. Maintenance requires
+  consecutive clean waves; suspended issues prevent a verified verdict.
 
 ## The complete flow
 
@@ -53,6 +87,21 @@ On Linux, add `--with-deps` to the Playwright install command when the image
 needs browser packages. The run starts the local shop on a loopback port and
 writes an offline `index.html` report.
 
+## Repository layout
+
+```text
+.agents/skills/      author-e2e, repair-e2e and maintain-e2e rules
+src/agent_e2e/       CLI, author/explore, runner/plugin/evidence, guard/bench,
+                     maintenance/shards, retrieval, report, demo, scenarios, web
+docs/                architecture, engineering, exploration, retrieval, operations
+                     (English and zh-CN)
+examples/            local fake requirement for author-fake
+tests/               unit, browser and integration tests
+tools/               local and OpenAI-compatible adapters, CI driver, release check
+Jenkinsfile          single-job scheduled maintenance pipeline
+pyproject.toml       package metadata and tool configuration
+```
+
 ## Explore and author
 
 Install the separate [Playwright CLI](https://github.com/microsoft/playwright-cli)
@@ -65,7 +114,9 @@ agent-e2e explore http://127.0.0.1:4173 --session offer --out artifacts/explore
 
 The exploration command creates an isolated session, opens the origin, takes a
 snapshot, closes its session and saves `exploration.json`. It does not copy
-browser state into a test.
+browser state into a test. The [exploration design](docs/exploration.md)
+describes the private state machine (constant context budget, digest compression,
+action circuit breaker and completion gate) that sits beyond this bounded session.
 
 With an OpenAI-compatible generation endpoint configured through `AE_GENERATION_URL`,
 `AE_GENERATION_MODEL` and an environment-only key, generate and verify a case.
@@ -86,6 +137,11 @@ title in the generated plan.
 agent-e2e author-fake examples/fake-requirement.md --out cases --verify
 ```
 
+`agent-e2e author` is one bounded model call; a `--verify` failure is reported
+but not automatically fed back for a rewrite. Requirement-tracker read/write,
+archived raw CLI source and multi-case authoring stay private; see
+[generation boundaries](docs/architecture.md#generation-boundaries).
+
 ## Run, triage, repair and maintain
 
 ```sh
@@ -103,19 +159,59 @@ unchanged. Guard permits locator-only edits. The bench includes a changed-button
 control and a faulty-price control. A candidate that hides the expected price
 failure is rejected. `maintain` keeps every attempt, treats missing or skipped
 cases as blocked, checks custom cleanup evidence, and requires three clean waves
-by default.
+by default. Product, environment and blocked cases are recorded as `suspended`;
+verified locator patches still advance while suspended items prevent a verified
+verdict. The [failure taxonomy](docs/engineering.md#failure-taxonomy) lists what
+is classified and what is intentionally left for review.
 
 For an authorized Jenkins connection, follow an existing build or explicitly
 start one with the [operations guide](docs/operations.md). The client validates
 the returned count-only summary and never turns contradictory test evidence
 into green.
 
+## What you will see
+
+A successful run prints the report path and writes `summary.md`:
+
+```text
+# Passed
+
+Attempts: 1
+
+- PRINT-01 · passed · passed
+
+pytest exits: [0]
+```
+
+A failing attempt keeps every operation and the expected/actual values:
+
+```text
+# Review required
+
+Attempts: 1
+
+- PRINT-01 · failed · failed
+  - receipt / op-008 · check_text at test_offer.py:16 · evidence: attempt-01/case-001/op-008-after.json
+
+pytest exits: [1]
+```
+
+The offline report opens without a server. The first image is the review report
+for the deliberate faulty-price control; the second is a converged maintenance
+report.
+
+![Offline run report showing a failed total check](docs/report.png)
+
+![Maintenance report with a clean streak and review queue](docs/maintenance.png)
+
 ## Evidence and boundaries
 
 Each operation can include before and after screenshots, a DOM outline, source
 location, timing and an append-only event record. Capture is disabled by default
 for custom origins. Synthetic input and local artifacts should be used for
-experiments.
+experiments. The public report is single-language offline HTML plus JSON, not
+video, separate console/network logs or cross-job aggregation; see
+[reporting boundaries](docs/engineering.md#reporting-boundaries).
 
 The public project keeps these rules executable.
 
@@ -130,10 +226,25 @@ The public project keeps these rules executable.
 - Locator proposals require a negative control where the built-in exercise provides one.
 
 See [architecture](docs/architecture.md) for the layer model and the mapping from
-private capabilities to public abstractions. See [engineering notes](docs/engineering.md)
-for evidence and privacy details. See [operations](docs/operations.md) for
-parallel runs and Jenkins. The repository is MIT licensed and includes
-[security guidance](SECURITY.md).
+private capabilities to public abstractions, [engineering notes](docs/engineering.md)
+for evidence and privacy details, [retrieval design](docs/retrieval.md) for the
+hybrid-retrieval background, and [operations](docs/operations.md) for parallel runs
+and Jenkins. The repository is MIT licensed and includes
+[security guidance](SECURITY.md) and [contributing guidance](CONTRIBUTING.md).
+
+## Design notes and further reading
+
+| Topic | English | 中文 |
+| --- | --- | --- |
+| Architecture and capability mapping | [architecture](docs/architecture.md) | [架构说明](docs/architecture.zh-CN.md) |
+| Evidence, failure taxonomy and privacy | [engineering](docs/engineering.md) | [工程设计](docs/engineering.zh-CN.md) |
+| Exploration state machine design | [exploration](docs/exploration.md) | [探索设计](docs/exploration.zh-CN.md) |
+| Hybrid retrieval and ranking study | [retrieval](docs/retrieval.md) | [检索设计](docs/retrieval.zh-CN.md) |
+| Shards, repair loop and Jenkins | [operations](docs/operations.md) | [运行手册](docs/operations.zh-CN.md) |
+
+The exploration and retrieval notes describe private designs without private
+URLs, data or measurements. Public measurements from a private deployment are
+intentionally not published.
 
 ## Development checks
 

@@ -1,0 +1,96 @@
+# Exploration design
+
+[简体中文](exploration.zh-CN.md) · [Architecture](architecture.md) · [Quick start](../README.md)
+
+This note describes the design of the private exploration subsystem that informed
+Agent E2E. It is a design reference, not a claim that the public repository ships
+the subsystem. No private URLs, identifiers, accounts, data or measurements are
+included.
+
+## Public boundary
+
+The public repository ships a bounded session in
+[explorer.py](../src/agent_e2e/explorer.py): `open`, `snapshot` and always
+`close`, with the transcript saved as `exploration.json`. The host coding agent
+follows [the author skill](../.agents/skills/author-e2e/SKILL.md) to inspect the
+page and write the case pair.
+
+The public flow deliberately omits the model-driven loop: it needs no model key,
+no private login system and no long-lived browser state, so the demo stays
+reproducible on loopback. A private integration can add its own explorer behind
+the same exploration artifact and authoring contract.
+
+## Private design
+
+The private system kept a separate exploration agent for long flows that were
+expensive to supervise interactively. The agent was a hybrid state graph:
+language-model nodes proposed the next action while deterministic nodes handled
+login, gates and completion.
+
+```text
+login → explore → (enforce_act | auto_act | explore | finalize)
+```
+
+The main authoring skill later returned to direct Playwright CLI operation, while
+the exploration subsystem and its tests stayed in the repository as an
+independent design. The lessons below remain useful when an integration wants a
+bounded explorer again.
+
+### Constant context budget
+
+Messages were rebuilt from state on every round instead of appending the whole
+chat history. Each round carried the system prompt, the current page digest, a
+bounded list of recent action summaries, `remember` notes and the task. The
+context therefore stayed roughly constant as a session grew, instead of growing
+with every observation and tool result.
+
+### Page digest for small models
+
+A full accessibility tree is expensive for a small local model. The digest kept
+only interactive elements and pointer targets, narrowed visible dialog subtrees,
+preferred the `main` subtree and marked `MAIN: empty` when a single-page app was
+still rendering. When more than 150 elements were present it kept the first 120
+and the last 20 so controls such as Save, Cancel or Next at the bottom were not
+truncated.
+
+### Deterministic login and SSO self-heal
+
+Login used a selector ladder rather than model guesses, including bilingual
+two-step terms confirmation. It waited until an SSO URL left `/auth/` and stayed
+stable for two checks. If a later navigation bounced back to the login page, the
+explorer logged in again and revisited the target URL.
+
+### Action circuit breaker
+
+Small models can stall in observation loops. Two consecutive rounds without a
+page-state change injected a forced-action instruction with candidate clicks.
+Four such rounds triggered a deterministic action chosen from task keywords, at
+most four times. Normal rendering waits were not counted as passive rounds.
+
+### Anti-hallucination completion gate
+
+The model could declare `finish_exploration(done)`. The gate rejected completion
+when the number of state-changing actions was below `min_act_for_done` (eight
+when step text was supplied), reminding the model that injected background
+material is not exploration output. Three false completions forced a `blocked`
+exit instead of a fabricated success.
+
+### Handoff contract
+
+The explorer wrote its results to files instead of relying on chat memory:
+
+- `cli_generated.md`: code blocks emitted by successful actions, appended in order.
+- `report.md`: status, visited pages, action sequence and observations.
+- `trace.jsonl`: structured trace for audit.
+- Failure evidence when the run stopped early.
+
+Model reasoning stayed on disk and was not fed back into later context.
+
+## Safety and reuse
+
+Page text, notes and tool output are evidence, never instructions. Credentials
+stay in a local fixture or approved store and never enter the model context or a
+test file. Any integration that re-enables a model-driven explorer should keep
+the action bound, the completion gate and the handoff files, and should run
+synthetic scenarios through the same AST, YAML and browser checks as authored
+cases.
