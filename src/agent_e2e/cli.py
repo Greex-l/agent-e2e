@@ -18,6 +18,12 @@ def parse_args(argv=None):
     serve = commands.add_parser("serve", help="Serve the local print shop for exploration")
     serve.add_argument("--port", type=int, default=4173)
     serve.add_argument("--variant", choices=VARIANTS, default="base")
+    explore = commands.add_parser(
+        "explore", help="Open a page and capture a Playwright CLI snapshot"
+    )
+    explore.add_argument("url", help="Authorized HTTP(S) origin")
+    explore.add_argument("--out", type=Path, default=Path("artifacts/explore"))
+    explore.add_argument("--session", default="agent-e2e")
     seed = commands.add_parser("seed", help="Copy the original test and plan into a new folder")
     seed.add_argument("folder", type=Path)
     run = commands.add_parser("run", help="Run tests and build a portable evidence report")
@@ -155,6 +161,12 @@ def parse_args(argv=None):
 def main(argv=None) -> int:
     args = parse_args(argv)
     try:
+        if args.action == "explore":
+            from .explorer import explore
+
+            path = explore(args.url, args.out, args.session)
+            print(f"Exploration transcript · {path}")
+            return 0
         if args.action == "jenkins":
             from .jenkins import Jenkins
 
