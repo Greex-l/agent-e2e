@@ -17,7 +17,19 @@ dev = ["ruff>=0.12,<1", "build>=1.2,<2"]
 agent-e2e = "agent_e2e.cli:main"
 
 [tool.setuptools.package-data]
-agent_e2e = ["web/*.html", "web/*.css", "web/*.js", "demo/*.py", "demo/*.yaml", "knowledge/*.md", "scenarios/*.py", "scenarios/*.yaml"]
+agent_e2e = [
+    "web/*.html",
+    "web/*.css",
+    "web/*.js",
+    "demo/*.py",
+    "demo/*.yaml",
+    "knowledge/*.md",
+    "scenarios/*.py",
+    "scenarios/*.yaml",
+    "flaky/*.py",
+    "flaky/*.yaml",
+    "hybrid_notes/*.md",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

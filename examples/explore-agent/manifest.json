@@ -1,0 +1,12 @@
+{
+  "case_id": "STUDIO-01",
+  "feature": "studio",
+  "case_slug": "STUDIO_01",
+  "goal": "Open the studio workspace and create draft orders until the confirmation appears.",
+  "profile": "studio",
+  "headless": true,
+  "notes": [
+    "Login is handled by the deterministic login node.",
+    "Use Create draft to add draft orders."
+  ]
+}

@@ -1,0 +1,16 @@
+[
+  {
+    "label": "maintenance-20261225-154823-fadc71",
+    "kind": "maintenance",
+    "result": "SUCCESS",
+    "total": 103,
+    "passed": 103,
+    "failed": 0,
+    "blocked": 0,
+    "unstable": 0,
+    "passrate": 1.0,
+    "suspended": 0,
+    "repaired": 0,
+    "source": "maintenance-20261225-154823-fadc71"
+  }
+]

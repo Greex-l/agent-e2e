@@ -15,10 +15,28 @@ The public repository ships a bounded session in
 follows [the author skill](../.agents/skills/author-e2e/SKILL.md) to inspect the
 page and write the case pair.
 
-The public flow deliberately omits the model-driven loop: it needs no model key,
-no private login system and no long-lived browser state, so the demo stays
-reproducible on loopback. A private integration can add its own explorer behind
-the same exploration artifact and authoring contract.
+It also ships an optional offline port in
+[explore_agent](../src/agent_e2e/explore_agent/graph.py): a pure-Python state machine
+(`login -> explore -> enforce_act | auto_act | finalize`) with an injectable model,
+a deterministic offline policy by default, and an in-process Playwright adapter
+for loopback demos. The port keeps the design lessons below: manifest context,
+constant-budget message rebuilding (`OPS_TAIL = 15`), compact page digests,
+deterministic bilingual login and terms confirmation, SSO recovery, passive-round
+circuit breakers, the anti-hallucination completion gate and handoff files
+(`cli_generated.md`, `report.md`, `trace.jsonl`). The archive under
+`cli_source/<KEY>/` is append-only and never imported by tests; credentials stay
+in memory and are masked out of generated blocks, traces and reports.
+
+```sh
+agent-e2e explore-agent examples/explore-agent/manifest.json --portal \
+  --out artifacts/explore-agent
+```
+
+The loopback portal demo generates per-process credentials, resolves
+`<env>/<feature>_jobN` profiles to a synthetic tenant, shows bilingual login and
+terms pages, and signs in deterministically before exploration. A real deployment
+can inject its own model and browser CLI behind the same state and handoff
+contract; no private gateway or account is required or included.
 
 ## Private design
 
@@ -93,4 +111,5 @@ stay in a local fixture or approved store and never enter the model context or a
 test file. Any integration that re-enables a model-driven explorer should keep
 the action bound, the completion gate and the handoff files, and should run
 synthetic scenarios through the same AST, YAML and browser checks as authored
-cases.
+cases. The offline port enforces these rules with tests for the digest, prompt
+budget, circuit breaker, completion gate, SSO recovery and credential masking.

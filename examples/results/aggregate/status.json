@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "build_result": "SUCCESS",
+  "reports": 1,
+  "total": 103,
+  "passed": 103,
+  "failed": 0,
+  "blocked": 0,
+  "unstable": 0,
+  "passrate": 1.0,
+  "suspended": 0,
+  "repaired": 0
+}

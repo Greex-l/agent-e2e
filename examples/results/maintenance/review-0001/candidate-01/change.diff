@@ -1,0 +1,11 @@
+--- a/test_offer.py
++++ b/test_offer.py
+@@ -5,7 +5,7 @@
+     page = ui.page
+     with ui.step("choose"):
+         ui.open("/")
+-        ui.click(page.get_by_role("button", name="Add to basket"), "Add one print")
++        ui.click(page.get_by_test_id("buy-print"), "Add one print")
+     with ui.step("redeem"):
+         ui.fill(page.get_by_role("textbox", name="Offer code"), "PAPER10", "Enter offer")
+         ui.click(page.get_by_role("button", name="Apply"), "Apply code")

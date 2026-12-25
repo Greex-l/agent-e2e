@@ -2,16 +2,24 @@
 
 import json
 import re
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock, Thread
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 WEB = Path(__file__).with_name("web")
-VARIANTS = ("base", "drift", "bug", "intermittent")
+VARIANTS = ("base", "drift", "bug", "intermittent", "slow", "dropped", "pagination", "error500")
 BASKET = re.compile(r"/api/baskets/[0-9a-f]{32}")
+PRINTS = [
+    {"id": f"P-{index:02d}", "title": f"Dune Light {index:02d}", "price": "$40.00"}
+    for index in range(1, 7)
+] + [
+    {"id": f"P-{index:02d}", "title": f"Harbor Fog {index - 6:02d}", "price": "$48.00"}
+    for index in range(7, 13)
+]
 
 
 @contextmanager
@@ -36,7 +44,8 @@ def storefront(variant: str = "base", port: int = 0) -> Iterator[str]:
 
         def do_GET(self):
             nonlocal first_visit
-            path = urlsplit(self.path).path
+            parsed = urlsplit(self.path)
+            path = parsed.path
             if path == "/":
                 selected = variant
                 # Only the first unseeded page in this process has a renamed button.
@@ -46,8 +55,40 @@ def storefront(variant: str = "base", port: int = 0) -> Iterator[str]:
                         if self.path == "/":
                             first_visit = False
                 self.reply(200, shop.replace("{{variant}}", selected).encode(), "text/html")
+            elif path == "/search":
+                if variant == "error500":
+                    self.close_connection = True
+                    return
+                page = (WEB / "search.html").read_text(encoding="utf-8")
+                self.reply(200, page.encode(), "text/html")
             elif path == "/catalog":
                 self.reply(200, {"unit": 4000, "percent": 10})
+            elif path == "/api/prints":
+                if variant == "error500":
+                    return self.reply(500, {"error": "Service unavailable"})
+                if variant == "dropped":
+                    self.close_connection = True
+                    return
+                if variant == "slow":
+                    time.sleep(2.2)
+                query = parse_qs(parsed.query)
+                text = (query.get("q", [""])[0] or "").strip().lower()
+                try:
+                    requested = max(1, int(query.get("page", ["1"])[0]))
+                except ValueError:
+                    return self.reply(400)
+                filtered = [row for row in PRINTS if not text or text in row["title"].lower()]
+                per_page = 6
+                pages = max(1, (len(filtered) + per_page - 1) // per_page)
+                page = min(requested, pages)
+                if variant == "pagination" and page == 2:
+                    rows = filtered[:per_page]
+                else:
+                    start = (page - 1) * per_page
+                    rows = filtered[start : start + per_page]
+                self.reply(
+                    200, {"page": requested, "pages": pages, "total": len(filtered), "rows": rows}
+                )
             elif BASKET.fullmatch(path):
                 with lock:
                     quantity = baskets.get(path)

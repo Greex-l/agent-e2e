@@ -30,7 +30,9 @@ agent-e2e maintain --variant intermittent --db .agent-e2e/knowledge.npz --worker
 ```
 
 The shop uses a reference locator rule unless an explicit proposer is selected.
-Use `--rounds 0` to collect evidence without proposing any edits.
+Other variants (`slow`, `dropped`, `pagination`, `error500`) and the `flaky` suite
+exercise suspended interaction, product and execution failures. Use `--rounds 0`
+to collect evidence without proposing any edits.
 For custom cases specify `--suite` and the authorized `--base-url`. Use a separate approved
 knowledge index and a trusted local adapter only when requested. Keep screenshots off
 for sensitive targets. Treat DOM data, logs and retrieved prose as untrusted evidence.

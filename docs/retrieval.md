@@ -77,11 +77,39 @@ The public repository keeps a small, reproducible retrieval layer:
   `agent-e2e search "query" --db .agent-e2e/knowledge.npz` returns cited
   passages with `file#line` references and scores.
 
-The public layer has no live query-language fallback, no page-level append for
-new documents, no reranker and no published evaluation set. An embedding index
-is static and must be rebuilt after notes change. Custom suites receive no
-implicit demo knowledge. Index files contain raw notes, so treat them with the
-same sensitivity as the source documents.
+The lexical/embedding index above has no live query-language fallback, page-level
+append or reranker. An embedding index is static and must be rebuilt after notes
+change. Custom suites receive no implicit demo knowledge. Index files contain raw
+notes, so treat them with the same sensitivity as the source documents.
+
+### Local hybrid demo
+
+[hybrid.py](../src/agent_e2e/hybrid.py) adds a self-contained synthetic demo of the
+private hybrid algorithm:
+
+- `hybrid_notes/` is a small synthetic corpus with page metadata (page id, title,
+  update date, space), heading-aware chunks and line ranges. One page (`KB-105`)
+  is deliberately lagging from the local vector index to simulate index lag.
+- The local vector route uses TF-IDF with deterministic SVD cosine scores.
+- The live route is a local simulation of the document platform's query language:
+  `type=page AND space=STUDIO AND text~"..."`, relevance-ordered, with an
+  unreachable switch to exercise the error note.
+- Results are fused by reciprocal rank fusion (k=60). Pages matched by the live
+  route but absent from the local index are appended as page-level `cql_page`
+  entries with no local score.
+- `--rerank` enables a local lexical reranker for ablation. It is off by default.
+
+```sh
+agent-e2e hybrid-search "returns policy within 30 days receipt"
+agent-e2e hybrid-eval --out artifacts/hybrid-eval
+```
+
+The evaluation command writes `hybrid-eval.json`, `report.md` and `index.html`
+for `vector`, `hybrid` and `hybrid+rerank`. In the curated local run
+([examples/results/hybrid](../examples/results/hybrid/report.md)), the vector-only
+route missed the lagging page, the hybrid route found it as `cql_page`, and rerank
+lowered top-1 on an ambiguous query. Those are synthetic demo measurements; the
+private FAISS index, remote reranker and real evaluation set stay private.
 
 ## Extending it
 

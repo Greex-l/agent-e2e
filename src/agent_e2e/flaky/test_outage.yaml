@@ -1,0 +1,5 @@
+id: FLAKY-OUTAGE
+title: Open the search page during an outage
+steps:
+  - id: open
+    text: Open the search page and check its heading.

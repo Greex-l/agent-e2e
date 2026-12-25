@@ -1,0 +1,5 @@
+id: FLAKY-READY
+title: Wait for ready data before paging
+steps:
+  - id: ready
+    text: Open the catalog and move to the next page.

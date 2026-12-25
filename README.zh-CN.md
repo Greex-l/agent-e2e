@@ -35,6 +35,7 @@ Agent E2E 将验收标准和浏览器探索结果转成成对的 Python 与 YAML
 - [探索和编写用例](#探索和编写用例)
 - [执行、诊断、修复和维护](#执行诊断修复和维护)
 - [你会看到什么](#你会看到什么)
+- [实测结果](#实测结果)
 - [证据和边界](#证据和边界)
 - [设计说明与延伸阅读](#设计说明与延伸阅读)
 - [开发检查](#开发检查)
@@ -53,7 +54,11 @@ Agent E2E 将验收标准和浏览器探索结果转成成对的 Python 与 YAML
 - **知识索引（RAG）**：用 BM25、TF-IDF/SVD 和 RRF 检索带引用的笔记，可选融合 embedding 索引。
 - **Triage**：把运行证据转成复核队列。失败后通过的历史标记为 `unstable`，不算通过。
 - **波次与连续通过**：一次全量运行是一轮波次。维护要求连续干净波次；挂起项会阻止给出通过结论。
-- **Variant、drift、bug 和 intermittent**：合成商店的运行模式，用于复现 UI 漂移、总价缺陷和重试后通过；`bench` 用这些对照运行原始和候选用例。
+- **Variant、drift、bug、intermittent、slow、dropped、pagination 和 error500**：
+  合成商店的运行模式，用于复现 UI 漂移、总价缺陷、重试后通过、加载遮罩竞态、
+  搜索请求丢失、分页行漂移和页面不可用；`bench` 用这些对照运行原始和候选用例。
+- **探索 Agent 与混合检索**：`explore_agent/` 和 `hybrid.py` 是可选的离线移植，
+  不需要模型 Key 或远端服务即可复现受限状态机和双路检索设计。
 
 ## 完整流程
 
@@ -95,14 +100,16 @@ loopback 端口启动合成商店，并生成离线 `index.html` 报告。
 
 ```text
 .agents/skills/      author-e2e、repair-e2e 和 maintain-e2e 规则
-src/agent_e2e/       CLI、author/explore、runner/plugin/evidence、guard/bench、
-                     maintenance/shards、retrieval、report、demo、scenarios、web
+src/agent_e2e/       CLI、author/explore、explore_agent、runner/plugin/evidence、
+                     guard/bench、maintenance/shards、aggregate、portal、hybrid、
+                     retrieval、report、demo、scenarios、flaky、web
 docs/                architecture、engineering、exploration、retrieval、operations
                      （英文和中文版本）
-examples/            供 author-fake 使用的本地假需求
+examples/            假需求、探索 manifest 和精选用例结果 results/
 tests/               单元、浏览器和集成测试
 tools/               本地/OpenAI 兼容适配器、CI 驱动和发布检查
 Jenkinsfile          单 job 定时维护流水线
+Jenkinsfile.parallel 脱敏的父 job 并发分发与聚合示例
 pyproject.toml       包元数据和工具配置
 ```
 
@@ -131,18 +138,36 @@ agent-e2e author "重复应用 PAPER10 后折扣仍为 $4.00，总价仍为 $36.
 
 author 会检索带引用的段落，请求一个 JSON 封装，检查 AST 和 YAML 契约，写出成对文件，
 并可选地启动 Chromium 验证。`author-fake` 使用同一个生成端点，只替换需求来源：从本地
-Markdown 或 JSON 文件读取 key、title、component、priority 和可选 test steps，在计划中
-保留需求身份与测试步骤，并可用 `--writeback` 记录本地 `authored`/`automated`/`failed`
-状态。远端工单回写保持私有。
+Markdown 或 JSON 文件读取 key、title、component、priority 和可选 test steps。含多个
+测试步骤的需求会按步骤生成独立的 Python/YAML 用例对（`KEY-01`、`KEY-02`……），仍然
+保持一个场景一个文件一个函数，并在计划中保留原需求 key、原始措辞和步骤序号。
+`--writeback` 记录本地 `authored`/`automated`/`partial`/`failed` 状态以及
+`automated_steps`、`manual_steps`。`--cli-source DIR` 会把原始探索产物只追加写入
+`DIR/cli_source/<KEY>/`，测试永远不会导入该目录。远端工单回写保持私有。
 
 ```sh
 agent-e2e author-fake examples/fake-requirement.md --out cases --verify \
-  --writeback .agent-e2e/requirement-status.json
+  --writeback .agent-e2e/requirement-status.json \
+  --snapshot artifacts/explore/exploration.json --cli-source .agent-e2e
 ```
 
 带 `--verify` 时，失败运行会整理成有界失败证据并回传给模型重写；`--verify-retries`
-默认为 1，最多 2 次。需求系统读写与回写、原始 CLI 源码归档和多用例编写保持私有，详见
+默认为 1，最多 2 次。需求系统读写与回写保持私有，详见
 [生成链路边界](docs/architecture.md#generation-boundaries)。
+
+可选的探索 Agent 是受限状态机的离线移植：manifest 上下文、恒定预算消息重建、紧凑
+页面摘要、确定性双语登录与条款处理、被动轮次熔断、防幻觉完成门以及交接文件。默认使用
+确定性离线模型和进程内 Playwright 适配器，因此本地 loopback 演示不需要模型 Key 或
+单独安装 CLI。
+
+```sh
+agent-e2e explore-agent examples/explore-agent/manifest.json --portal \
+  --out artifacts/explore-agent
+```
+
+命令会启动合成 loopback Portal，用仅存在于进程内的随机凭据登录（凭据不会进入提示词
+或报告），探索 studio 工作区并写出 `report.md`、`trace.jsonl` 和
+`cli_source/<KEY>/cli_generated.md`。状态机与交接契约见[探索设计](docs/exploration.md)。
 
 ## 执行、诊断、修复和维护
 
@@ -154,6 +179,8 @@ agent-e2e run .agent-e2e/round-1/test_offer.py --variant drift
 agent-e2e guard src/agent_e2e/demo/test_offer.py .agent-e2e/round-1/test_offer.py
 agent-e2e bench --candidate .agent-e2e/round-1/test_offer.py
 agent-e2e maintain --variant intermittent --db .agent-e2e/knowledge.npz
+agent-e2e maintain --suite src/agent_e2e/flaky --variant slow --workers 1 --shards 1 --probe 1
+agent-e2e aggregate --collect-root artifacts/demo-103 --out artifacts/aggregate
 ```
 
 seed 只用于创建临时副本，原始 demo 用例保持不变。guard 只允许定位器范围内的修改。
@@ -161,10 +188,24 @@ bench 同时包含按钮改名对照和错误价格对照。隐藏预期价格�
 maintain 保留每次尝试，把缺失或跳过的用例标为 blocked，检查自定义清理证据，并默认
 要求连续三轮全量通过。产品、交互、环境和 blocked 用例会记为 `suspended`；已验证的定位器
 补丁仍会推进，但挂起项会阻止给出通过结论。[失败分类](docs/engineering.md#failure-taxonomy)
-列出了公开版会分类哪些失败，以及哪些有意留给人工或 Agent 复核。
+列出了公开版会分类哪些失败，以及哪些有意留给人工或 Agent 复核。内置 `flaky` 套件展示：
+按钮改名得到 `locator-review`，加载遮罩（`slow`）得到 `interaction-review`，搜索丢失和
+分页漂移得到 `product-review`，页面不可用得到 `execution`。只有 `locator-review` 会
+自动修复，其余挂起并如实报告。
+
+混合检索演示用合成语料复现本地向量加实时全文检索的设计，包含 RRF 融合、滞后页面的
+页级回退和可选重排开关：
+
+```sh
+agent-e2e hybrid-search "returns policy within 30 days receipt"
+agent-e2e hybrid-eval --out artifacts/hybrid-eval
+```
 
 已授权的 Jenkins 连接可以读取已有构建，也可以在明确要求时启动构建，具体见[运行手册](docs/operations.zh-CN.md)。
-客户端会校验只包含计数的结果，矛盾的测试证据不能被传输成功覆盖。
+客户端会校验只包含计数的结果，矛盾的测试证据不能被传输成功覆盖。`agent-e2e aggregate`
+可以把多个 run 或 maintenance 目录合并成一份离线计数报告；
+[Jenkinsfile.parallel](Jenkinsfile.parallel) 是脱敏的父 job 并发示例，会固定 commit、
+回收子构建产物并调用该命令。
 
 ## 你会看到什么
 
@@ -200,13 +241,34 @@ pytest exits: [1]
 
 ![维护报告，显示连续通过和维护队列](docs/maintenance.png)
 
+一小份经过脱敏的真实本地输出（报告 HTML/JSON/summary、失败截图和 DOM 摘要、维护复核、
+混合检索消融和探索交接）保存在 [examples/results](examples/results/README.md)。
+
+## 实测结果
+
+2026-12-25 使用内置合成商店、Chromium 和项目虚拟环境得到的本地实测。这些是可复现的
+演示数据，不是私有部署指标。
+
+| 演练 | 结果 |
+| --- | --- |
+| `python -m pytest -q` | 114 个测试通过 |
+| `agent-e2e bench` | 5/5 对照全部匹配：基线通过、drift 失败、候选通过、drift 重跑 3 次通过、错误价格回归被捕获 |
+| 103 用例 base 维护（`--baskets 100 --workers 4 --shards 8 --streak 1 --probe 1 --rounds 0`） | 单波次 103/103 通过，50.64 s；创建并清理 100 个 basket，103 行 cleanup 全部验证 |
+| intermittent 维护（`--variant intermittent --baskets 1 --streak 2`） | 4 用例、3 波次、修复 1 个不稳定用例、60.55 s、verified |
+| `agent-e2e hybrid-eval` | vector top-1 0.75 / hit@3 0.875 / MRR 0.812 / 新页面 0；hybrid 0.875 / 0.875 / 0.896 / 新页面 1；hybrid+rerank 0.75 / 0.875 / 0.833 / 新页面 1 |
+| `agent-e2e explore-agent ... --portal` | 状态 done、登录成功、5 步、写出交接文件 |
+
+重排开关默认关闭：在这组小语料上，它让一条歧义查询的 top-1 变差，与[检索设计](docs/retrieval.md)
+中的结论一致。精选输出见 [examples/results](examples/results/README.md)。
+
 ## 证据和边界
 
 每个操作可以保存前后截图、DOM 摘要、源码位置、耗时和追加写入的事件记录。自定义
 origin 默认关闭采集。实验应使用合成输入和本地 artifacts。每次尝试的 `console.jsonl`
 和 `network.jsonl` 只保留级别、状态码、方法和资源类型，不保存 URL、请求头、响应体或
-console 文本。公开版报告是单语离线 HTML 加 JSON，不包含视频、中英文切换、备份轮转或
-跨 job 聚合；详见[报告边界](docs/engineering.md#reporting-boundaries)。
+console 文本。公开版报告是单语离线 HTML 加 JSON，另提供只含计数的 `aggregate` 命令和
+脱敏的 `Jenkinsfile.parallel` 示例；不包含视频、中英文切换、备份轮转或远端报告服务；
+详见[报告边界](docs/engineering.md#reporting-boundaries)。
 
 公开版将这些规则做成可执行约束。
 
@@ -244,6 +306,7 @@ ruff check .
 ruff format --check .
 python -m pytest -q
 agent-e2e bench
+agent-e2e hybrid-eval --out artifacts/hybrid-eval
 python tools/release.py
 ```
 

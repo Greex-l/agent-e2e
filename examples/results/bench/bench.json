@@ -1,0 +1,63 @@
+{
+  "candidate": "reference",
+  "guard": {
+    "allowed": true,
+    "reason": "Locator-only edit. Verify against both app versions."
+  },
+  "blocks_changed_total": true,
+  "checks": [
+    {
+      "key": "baseline",
+      "title": "Original on base",
+      "expected": "pass",
+      "observed": [
+        0
+      ],
+      "seconds": 6.82,
+      "ok": true
+    },
+    {
+      "key": "drift",
+      "title": "Renamed button breaks the original",
+      "expected": "drift",
+      "observed": [
+        1
+      ],
+      "seconds": 7.87,
+      "ok": true
+    },
+    {
+      "key": "compatible",
+      "title": "Candidate on base",
+      "expected": "pass",
+      "observed": [
+        0
+      ],
+      "seconds": 6.79,
+      "ok": true
+    },
+    {
+      "key": "repeat",
+      "title": "Candidate on renamed button",
+      "expected": "pass",
+      "observed": [
+        0,
+        0,
+        0
+      ],
+      "seconds": 20.44,
+      "ok": true
+    },
+    {
+      "key": "regression",
+      "title": "Candidate detects incorrect total",
+      "expected": "regression",
+      "observed": [
+        1
+      ],
+      "seconds": 8.64,
+      "ok": true
+    }
+  ],
+  "ok": true
+}

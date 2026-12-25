@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fieldwork — Search prints</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#f6f5ef;color:#1f302b;font:16px/1.45 'Segoe UI',Arial,sans-serif}
+header,main{max-width:900px;width:90%;margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;padding:22px 0;border-bottom:1px solid #b7bcb4}
+header a{color:#203d34;font-weight:600;text-decoration:none}
+h1{font:normal clamp(34px,5vw,54px)/1 Georgia;letter-spacing:-2px;margin:24px 0 18px}
+form{display:flex;gap:8px;margin-bottom:18px}
+input,button{font:inherit;border:1px solid #acb5ac;padding:11px 14px;border-radius:5px;background:#fff;color:inherit}
+input{flex:1;min-width:0}button{cursor:pointer;background:#203d34;color:#fff;font-weight:600;border-color:#203d34}
+button:hover{background:#305d50}button:disabled{opacity:.5}
+#status{min-height:26px;color:#62716c}
+ul{list-style:none;padding:0;margin:0;border-top:1px solid #b7bcb4}
+li{display:flex;justify-content:space-between;padding:14px 0;border-bottom:1px solid #dde2da}
+.pager{display:flex;align-items:center;gap:14px;margin-top:18px}
+#overlay{position:fixed;inset:0;z-index:10;background:#f6f5efe8;display:grid;place-items:center;font:18px Georgia}
+</style></head>
+<body>
+<header><span>Fieldwork — Print studio</span><a href="/">Back to print</a></header>
+<main>
+ <h1>Search prints</h1>
+ <form id="search-form">
+  <input aria-label="Search prints" placeholder="Search prints" autocomplete="off">
+  <button type="submit">Search</button>
+ </form>
+ <p role="status" id="status">Loading prints…</p>
+ <div id="results">
+  <ul id="rows"></ul>
+  <div class="pager">
+   <button type="button" id="prev">Previous page</button>
+   <span id="page-label">Page 1</span>
+   <button type="button" id="next">Next page</button>
+  </div>
+ </div>
+ <div id="overlay" hidden>Loading prints…</div>
+</main>
+<script>
+const overlay = document.getElementById('overlay');
+const results = document.getElementById('results');
+const status = document.getElementById('status');
+const prev = document.getElementById('prev');
+const next = document.getElementById('next');
+let page = 1, pages = 1, query = '';
+async function load(target) {
+  overlay.hidden = false;
+  status.textContent = 'Loading prints…';
+  try {
+    const response = await fetch('/api/prints?q=' + encodeURIComponent(query) + '&page=' + target);
+    if (!response.ok) throw new Error('Search failed');
+    const data = await response.json();
+    page = data.page; pages = data.pages;
+    const rows = document.getElementById('rows');
+    rows.innerHTML = '';
+    for (const row of data.rows) {
+      const item = document.createElement('li');
+      item.textContent = row.title + ' · ' + row.price;
+      item.dataset.id = row.id;
+      rows.appendChild(item);
+    }
+    document.getElementById('page-label').textContent = 'Page ' + page + ' of ' + pages;
+    prev.disabled = page <= 1;
+    next.disabled = page >= pages;
+    status.textContent = data.total + ' prints';
+    results.hidden = false;
+  } catch (error) {
+    results.hidden = true;
+    status.textContent = 'Search unavailable';
+  } finally {
+    overlay.hidden = true;
+  }
+}
+document.getElementById('search-form').addEventListener('submit', event => {
+  event.preventDefault();
+  query = document.querySelector('input').value.trim();
+  load(1);
+});
+next.addEventListener('click', () => load(page + 1));
+prev.addEventListener('click', () => load(page - 1));
+load(1);
+</script>
+</body>
+</html>

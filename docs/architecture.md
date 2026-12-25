@@ -42,15 +42,15 @@ maintenance and Jenkins
 | Layer | Public implementation | Responsibility |
 | --- | --- | --- |
 | Agent Skill layer | `.agents/skills/` | Human-readable rules for authoring, repair and maintenance |
-| Playwright CLI exploration | `src/agent_e2e/explorer.py` | Bounded `open`, `snapshot` and `close` session with a local transcript |
-| Author orchestrator | `src/agent_e2e/author.py` and `requirements.py` | Retrieval, generation, AST/YAML validation and pair writing |
-| Python/YAML case layer | `src/agent_e2e/demo/` and `scenarios/` | One ordered scenario per Python/YAML pair |
+| Playwright CLI exploration | `src/agent_e2e/explorer.py` and `explore_agent/` | Bounded `open`, `snapshot` and `close` session, plus an optional offline state-machine port with handoff files |
+| Author orchestrator | `src/agent_e2e/author.py`, `requirements.py` and `archive.py` | Retrieval, generation, AST/YAML validation, per-step pair writing and append-only CLI archive |
+| Python/YAML case layer | `src/agent_e2e/demo/`, `scenarios/` and `flaky/` | One ordered scenario per Python/YAML pair, including fault-injection examples |
 | pytest execution and evidence | `runner.py`, `plugin.py`, `evidence.py` | Fresh processes, browser contexts, operation records and reports |
-| RAG layer | `retrieval.py`, `remote_index.py` | Offline BM25, TF-IDF, deterministic SVD and RRF, plus optional embeddings |
-| API fixture layer | `api.py` and `scenarios/` | Synthetic setup, ownership and verified cleanup |
+| RAG layer | `retrieval.py`, `remote_index.py`, `hybrid.py` | Offline BM25, TF-IDF, deterministic SVD and RRF, optional embeddings and a local hybrid demo |
+| API fixture layer | `api.py`, `portal.py` and `scenarios/` | Synthetic setup, ownership, verified cleanup and a loopback portal demo |
 | Repair and guard layer | `guard.py`, `bench.py`, `maintenance.py` | Locator-only changes, candidate isolation and regression-sensitive verification |
-| Maintenance orchestration | `shards.py`, `summary.py`, `maintenance.py` | LPT sharding, retries, review queue, cleanup status and clean streak |
-| Jenkins scheduling | `jenkins.py`, `Jenkinsfile` | Count-only build polling and strict summary evaluation |
+| Maintenance orchestration | `shards.py`, `summary.py`, `maintenance.py`, `aggregate.py` | LPT sharding, retries, review queue, cleanup status, clean streak and count-only aggregation |
+| Jenkins scheduling | `jenkins.py`, `Jenkinsfile`, `Jenkinsfile.parallel` | Count-only build polling, single-job maintenance and a sanitized parent fan-out example |
 
 ## Private capability mapping
 
@@ -60,18 +60,18 @@ accounts, providers, code or measurements.
 | Private capability | Public abstraction | Status | Boundary |
 | --- | --- | --- | --- |
 | Requirement and test-step source | `RequirementProvider`, `FakeRequirementProvider` | Interface abstraction / 仅提供接口抽象 | The fake provider reads local Markdown or JSON. No Jira connection is included |
-| Requirement to case archive and write-back | Reserved `CaseArchive` contract, local pair output and `LocalRequirementStatus` | Simplified / 公开版简化 | `author-fake --writeback` records authored/automated/failed status in a local JSON file and preserves requirement key/title/test steps in the plan. External tracker write-back stays private |
-| Interactive Portal exploration | `explorer.py` | Simplified / 公开版简化 | The public explorer performs bounded `open`, `snapshot` and `close` commands. The private exploration state machine is described in [exploration design](exploration.md) only |
-| Multiple feature authoring | `author.py` plus one case per output folder | Simplified / 公开版简化 | The public command authors one case per invocation |
-| Environment, profile, tenant and authentication isolation | Loopback shop and `--base-url` validation | Private environment / 私有环境不公开 | No enterprise profiles, login systems or credentials are shipped. See [environment and data layer](#environment-and-data-layer) |
-| API data preparation and ownership | Reserved `DataFactory` contract and `api.seed_basket` | Simplified / 公开版简化 | The example owns a synthetic basket and verifies a 404 after deletion |
+| Requirement to case archive and write-back | `CaseArchive`-shaped `archive.py`, per-step pairs and `LocalRequirementStatus` | Simplified / 公开版简化 | `author-fake` writes one Python/YAML pair per test step (`KEY-01`, ...), preserves the requirement key, original wording and step index in the plan, archives raw exploration artifacts append-only under `cli_source/<KEY>/`, and records local `authored`/`automated`/`partial`/`failed` status with `automated_steps`/`manual_steps`. External tracker write-back stays private |
+| Interactive Portal exploration | `explorer.py` and `explore_agent/` | Simplified / 公开版简化 | The public explorer performs bounded `open`, `snapshot` and `close` commands. `explore_agent/` is a sanitized offline port of the state machine: manifest context, constant-budget prompts, compact digest, bilingual login/terms/SSO recovery, circuit breaker, completion gate and handoff files. It uses an injectable model and a deterministic offline policy by default; the private model gateway stays private |
+| Multiple feature authoring | `author.py` plus one case pair per test step | Simplified / 公开版简化 | Multi-step requirements produce independent scenario pairs in one invocation. Cross-feature orchestration and remote archive services stay private |
+| Environment, profile, tenant and authentication isolation | Loopback shop, `portal.py` and `--base-url` validation | Private environment / 私有环境不公开 | No enterprise profiles, login systems or credentials are shipped. The synthetic loopback portal demonstrates `<env>/<feature>_jobN` profile/tenant resolution, bilingual login and terms, SSO recovery, token fallback and owned drafts with per-process credentials that never enter prompts or reports. See [environment and data layer](#environment-and-data-layer) |
+| API data preparation and ownership | `DataFactory`-shaped `api.seed_basket` and `portal.PortalDataFactory` | Simplified / 公开版简化 | Both examples own synthetic resources and verify a 404 after deletion |
 | UI assertion and API setup separation | Scenario fixtures and browser assertions | Completely retained / 完整保留 | API responses cannot replace required UI checks |
-| Knowledge retrieval | `KnowledgeProvider`-shaped local index and optional embedding adapter | Simplified / 公开版简化 | The corpus is small and synthetic. Remote services are optional interfaces |
-| RAG evaluation set and ranking studies | Retrieval scores and cited `file#line` results | Private environment / 私有环境不公开 | No evaluation set, ranking study or private measurements are included. See [retrieval design](retrieval.md) |
+| Knowledge retrieval | `KnowledgeProvider`-shaped local index, optional embedding adapter and `hybrid.py` | Simplified / 公开版简化 | The corpus is small and synthetic. The hybrid demo adds a simulated live CQL-like route, RRF, a `cql_page` fallback and an opt-in local reranker. Remote services are optional interfaces |
+| RAG evaluation set and ranking studies | `hybrid-eval` synthetic ablation and cited `file#line` results | Simplified / 公开版简化 | The public ablation is reproducible on a local synthetic corpus. Real evaluation data, FAISS/remote reranker and private measurements are absent. See [retrieval design](retrieval.md) |
 | Locator repair guard and negative controls | `guard.py` and `bench.py` | Completely retained / 完整保留 | Business expected values remain outside the edit whitelist |
 | Flaky root-cause categories | Shard classification and blocked policy | Simplified / 公开版简化 | Locator, product, interaction, execution and fixture categories are synthetic examples |
 | Multi-worker suite execution | `shards.py` and LPT partitioning | Completely retained / 完整保留 | Workers run local browser processes and frozen suite copies |
-| Parent and child Jenkins jobs with aggregation | `jenkins.py` and count-only `Jenkinsfile` | Simplified / 公开版简化 | No private job names, agents or report services are included. See [CI and unattended maintenance](#ci-and-unattended-maintenance) |
+| Parent and child Jenkins jobs with aggregation | `jenkins.py`, count-only `Jenkinsfile`, `aggregate.py` and `Jenkinsfile.parallel` | Simplified / 公开版简化 | `agent-e2e aggregate` merges child run/maintenance folders into one count-only offline report; `Jenkinsfile.parallel` is a sanitized parent fan-out example that pins a commit and copies artifacts. No private job names, agents or report services are included. See [CI and unattended maintenance](#ci-and-unattended-maintenance) |
 | Hour-scale session resume | Maintenance checkpoint JSON | Simplified / 公开版简化 | The public checkpoint is local and finite. No daemon or cross-session resume is shipped |
 | Bilingual report, backups and enterprise publishing | Offline HTML plus reserved `ReportPublisher` contract | Simplified / 公开版简化 | No external report publisher or private storage is connected |
 
@@ -112,6 +112,11 @@ candidate and its failure evidence. Verified locator patches advance to the
 combined recheck while suspended items remain visible and prevent a verified
 verdict; when only suspended items remain, the run stops and reports them.
 
+`agent-e2e aggregate` merges child run or maintenance folders into one offline
+count report. Missing or unreadable reports become `FAILURE` rows, mixed child
+outcomes become `UNSTABLE`, and only a set where every child is `SUCCESS` becomes
+`SUCCESS`. It never turns contradictory evidence green.
+
 ## Generation boundaries
 
 Two authoring paths are public. In the skill-driven path a coding agent follows
@@ -126,17 +131,21 @@ requirement key/title/test steps in the plan and can record local
 `authored`/`automated`/`failed` status with `--writeback`; it still requires the
 configured generation endpoint.
 
-The private system closed the loop with requirement-tracker read and status
-write-back, archived raw CLI source for provenance, multi-step exploration and
-multi-case authoring. Those capabilities stay private and are not implied by the
-public commands.
+The public flow also closes the multi-step loop: a requirement with several test
+steps produces one scenario pair per step, and `--cli-source` appends raw
+exploration artifacts under `cli_source/<KEY>/` without importing them from tests.
+The private system additionally closed the loop with requirement-tracker read and
+status write-back; that integration stays private and is not implied by the public
+commands.
 
 ## Environment and data layer
 
-The private enterprise layer is design-only in this repository: profiles,
-tenants, authentication and legacy framework archaeology are not shipped. The
-public substitute is a loopback shop with an explicit `--base-url` option and one
-owned basket fixture.
+The private enterprise layer is design-only in this repository: enterprise
+profiles, tenants, authentication and legacy framework archaeology are not
+shipped. The public substitutes are a loopback shop with an explicit `--base-url`
+option and one owned basket fixture, plus the synthetic `portal.py` demo with
+runtime credentials, profile/tenant resolution, bilingual terms and token
+fallback for the exploration agent.
 
 - Profiles live with the main repository, API code in a separate checkout. In
   `<env>/<feature>_jobN`, `_jobN` is a CI shard marker, not a local profile
@@ -153,7 +162,12 @@ owned basket fixture.
 - Private infrastructure wrapped HTTP requests with a default timeout, fell back
   from a single token service to an identity-provider grant, and patched legacy
   polling without editing the submodule. The public `seed_basket` fixture shows
-  the ownership and cleanup shape on loopback only.
+  the ownership and cleanup shape on loopback only. The synthetic `portal.py`
+  demo adds `<env>/<feature>_jobN` profile and tenant resolution, bilingual
+  username/password and terms labels, an SSO redirect chain, a primary/fallback
+  token client, and `PortalDataFactory` owned draft setup with verified cleanup.
+  Accounts and tokens are generated per process and never written to prompts,
+  traces or reports.
 
 ## Conventions and provenance
 
@@ -189,7 +203,11 @@ The public repository keeps the maintenance core locally: `maintain` freezes the
 suite, partitions it, keeps every attempt, isolates candidates, suspends
 product/interaction/environment/blocked issues and requires a clean streak; the
 single-job Jenkinsfile runs prepare, index and maintain; `jenkins.py` validates a
-count-only summary and never turns contradictory evidence green.
+count-only summary and never turns contradictory evidence green. The GitHub
+workflow also runs bench, the flaky classification examples, hybrid evaluation,
+the offline exploration demo and the 103-case base suite, then aggregates counts
+and uploads artifacts. `Jenkinsfile.parallel` shows the sanitized parent fan-out
+shape on a pinned commit without private job names or agents.
 
 The private CI added a parent job that split features across bounded child jobs
 on pinned commit references, each with its own profile and shard marker, and
@@ -212,9 +230,10 @@ and keep credentials out of commands, reports and model context.
 The public author flow accepts a `RequirementProvider` (`FakeRequirementProvider`
 is the bundled local implementation), an optional `KnowledgeProvider`
 (defaulting to the local index) and records local status through
-`LocalRequirementStatus` (`StatusWriter`). The other protocols in
-`requirements.py` (`CaseArchive`, `DataFactory`, `ReportPublisher`) are reserved
-contracts for private integrations: the public CLI writes the filesystem and
+`LocalRequirementStatus` (`StatusWriter`). `CliSourceArchive` covers the append-only
+provenance shape of `CaseArchive`; `PortalDataFactory` implements the
+`DataFactory` create/cleanup contract. `ReportPublisher` remains a reserved
+contract for private integrations: the public CLI writes the filesystem and
 offline reports directly. Implementations should keep secrets in the environment
 or an approved secret store. They should pass synthetic tests through the same
 AST, YAML, browser and cleanup checks before any external publishing step.

@@ -39,6 +39,7 @@ mixed, suspended or cleanup-unknown results never become green.
 - [Explore and author](#explore-and-author)
 - [Run, triage, repair and maintain](#run-triage-repair-and-maintain)
 - [What you will see](#what-you-will-see)
+- [Observed results](#observed-results)
 - [Evidence and boundaries](#evidence-and-boundaries)
 - [Design notes and further reading](#design-notes-and-further-reading)
 - [Development checks](#development-checks)
@@ -61,9 +62,13 @@ mixed, suspended or cleanup-unknown results never become green.
   is `unstable`, never green.
 - **Wave and clean streak**: one full-suite run is a wave. Maintenance requires
   consecutive clean waves; suspended issues prevent a verified verdict.
-- **Variant, drift, bug and intermittent**: synthetic shop modes used to
-  reproduce UI drift, a faulty total and retry-then-pass. `bench` runs the
-  original and candidate cases against these controls.
+- **Variant, drift, bug, intermittent, slow, dropped, pagination and error500**:
+  synthetic shop modes used to reproduce UI drift, a faulty total, retry-then-pass,
+  a loading overlay race, a dropped search request, pagination row drift and an
+  outage. `bench` runs the original and candidate cases against these controls.
+- **Exploration agent and hybrid retrieval**: optional offline ports in
+  `explore_agent/` and `hybrid.py` that reproduce the bounded state machine and
+  the two-route retrieval design without a model key or remote service.
 
 ## The complete flow
 
@@ -106,14 +111,16 @@ writes an offline `index.html` report.
 
 ```text
 .agents/skills/      author-e2e, repair-e2e and maintain-e2e rules
-src/agent_e2e/       CLI, author/explore, runner/plugin/evidence, guard/bench,
-                     maintenance/shards, retrieval, report, demo, scenarios, web
+src/agent_e2e/       CLI, author/explore, explore_agent, runner/plugin/evidence,
+                     guard/bench, maintenance/shards, aggregate, portal, hybrid,
+                     retrieval, report, demo, scenarios, flaky, web
 docs/                architecture, engineering, exploration, retrieval, operations
                      (English and zh-CN)
-examples/            local fake requirement for author-fake
+examples/            fake requirement, exploration manifest and curated results/
 tests/               unit, browser and integration tests
 tools/               local and OpenAI-compatible adapters, CI driver, release check
 Jenkinsfile          single-job scheduled maintenance pipeline
+Jenkinsfile.parallel sanitized parent fan-out and aggregation example
 pyproject.toml       package metadata and tool configuration
 ```
 
@@ -146,19 +153,41 @@ The author flow retrieves cited passages, asks for one JSON envelope, checks its
 AST and YAML contract, writes the pair, and optionally runs Chromium. `author-fake`
 uses the same generation endpoint and swaps only the requirement source: it reads
 a local Markdown or JSON file (key, title, component, priority and optional test
-steps), preserves requirement identity and test steps in the plan, and records
-local `authored`/`automated`/`failed` status with `--writeback`. Real tracker
-write-back stays private.
+steps). A requirement with multiple test steps becomes one independent Python/YAML
+pair per step (`KEY-01`, `KEY-02`, ...) while keeping one scenario per file and
+function and preserving the original requirement key, wording and step index in the
+plan. `--writeback` records local `authored`/`automated`/`partial`/`failed` status
+with `automated_steps` and `manual_steps`. `--cli-source DIR` appends raw
+exploration artifacts under `DIR/cli_source/<KEY>/`; tests never import that folder.
+Real tracker write-back stays private.
 
 ```sh
 agent-e2e author-fake examples/fake-requirement.md --out cases --verify \
-  --writeback .agent-e2e/requirement-status.json
+  --writeback .agent-e2e/requirement-status.json \
+  --snapshot artifacts/explore/exploration.json --cli-source .agent-e2e
 ```
 
 With `--verify`, a failing run is summarized into bounded failure evidence and
 fed back for a rewrite; `--verify-retries` defaults to 1 and is capped at 2.
-Requirement-tracker read/write, archived raw CLI source and multi-case authoring
-stay private; see [generation boundaries](docs/architecture.md#generation-boundaries).
+Requirement-tracker read/write stays private; see
+[generation boundaries](docs/architecture.md#generation-boundaries).
+
+The optional exploration agent is an offline port of the bounded state machine:
+manifest-driven context, constant-budget message rebuilding, compact page digests,
+deterministic bilingual login and terms handling, passive-round circuit breakers,
+an anti-hallucination completion gate and handoff files. It uses a deterministic
+offline model and an in-process Playwright adapter by default, so no model key or
+separate CLI is needed for the loopback demo.
+
+```sh
+agent-e2e explore-agent examples/explore-agent/manifest.json --portal \
+  --out artifacts/explore-agent
+```
+
+The command starts the synthetic loopback portal, signs in with per-process
+credentials that never enter prompts or reports, explores the studio workspace and
+writes `report.md`, `trace.jsonl` and `cli_source/<KEY>/cli_generated.md`. See
+[exploration design](docs/exploration.md) for the state machine and handoff contract.
 
 ## Run, triage, repair and maintain
 
@@ -170,6 +199,8 @@ agent-e2e run .agent-e2e/round-1/test_offer.py --variant drift
 agent-e2e guard src/agent_e2e/demo/test_offer.py .agent-e2e/round-1/test_offer.py
 agent-e2e bench --candidate .agent-e2e/round-1/test_offer.py
 agent-e2e maintain --variant intermittent --db .agent-e2e/knowledge.npz
+agent-e2e maintain --suite src/agent_e2e/flaky --variant slow --workers 1 --shards 1 --probe 1
+agent-e2e aggregate --collect-root artifacts/demo-103 --out artifacts/aggregate
 ```
 
 The seed command is for a disposable copy. The original demo case remains
@@ -180,12 +211,27 @@ cases as blocked, checks custom cleanup evidence, and requires three clean waves
 by default. Product, interaction, environment and blocked cases are recorded as `suspended`;
 verified locator patches still advance while suspended items prevent a verified
 verdict. The [failure taxonomy](docs/engineering.md#failure-taxonomy) lists what
-is classified and what is intentionally left for review.
+is classified and what is intentionally left for review. The bundled `flaky` suite
+shows `locator-review` on the renamed button, `interaction-review` behind the loading
+overlay (`slow`), `product-review` on dropped search and pagination drift, and
+`execution` on the outage variant. Only `locator-review` is auto-repaired; the
+others are suspended and reported.
+
+The hybrid retrieval demo mirrors the local vector plus live full-text design with
+a synthetic corpus, reciprocal rank fusion, a page-level fallback for lagging pages
+and an optional reranker switch:
+
+```sh
+agent-e2e hybrid-search "returns policy within 30 days receipt"
+agent-e2e hybrid-eval --out artifacts/hybrid-eval
+```
 
 For an authorized Jenkins connection, follow an existing build or explicitly
 start one with the [operations guide](docs/operations.md). The client validates
 the returned count-only summary and never turns contradictory test evidence
-into green.
+into green. `agent-e2e aggregate` merges run or maintenance folders into one
+offline count report; [Jenkinsfile.parallel](Jenkinsfile.parallel) is a sanitized
+parent fan-out example that pins a commit, copies child artifacts and calls it.
 
 ## What you will see
 
@@ -222,6 +268,29 @@ report.
 
 ![Maintenance report with a clean streak and review queue](docs/maintenance.png)
 
+A small sanitized set of real local outputs (report HTML/JSON/summary, a failure
+screenshot and DOM outline, maintenance review, hybrid ablation and exploration
+handoff) is in [examples/results](examples/results/README.md).
+
+## Observed results
+
+Local synthetic runs on 2026-12-25 with the bundled demo, Chromium and the active
+virtual environment. These are reproducible demo measurements, not private
+deployment results.
+
+| Exercise | Observation |
+| --- | --- |
+| `python -m pytest -q` | 114 tests passed |
+| `agent-e2e bench` | 5/5 controls matched: baseline pass, drift failure, candidate pass, 3× repeat pass, faulty-price regression detected |
+| 103-case base maintenance (`--baskets 100 --workers 4 --shards 8 --streak 1 --probe 1 --rounds 0`) | 103/103 passed in one wave, 50.64 s; 100 baskets created and 100 cleaned, 103 verified cleanup rows |
+| Intermittent maintenance (`--variant intermittent --baskets 1 --streak 2`) | 4 cases, 3 waves, 1 unstable repaired, 60.55 s, verified |
+| `agent-e2e hybrid-eval` | vector top-1 0.75 / hit@3 0.875 / MRR 0.812 / fresh page 0; hybrid 0.875 / 0.875 / 0.896 / fresh page 1; hybrid+rerank 0.75 / 0.875 / 0.833 / fresh page 1 |
+| `agent-e2e explore-agent ... --portal` | status done, login ok, 5 steps, handoff files written |
+
+The rerank switch is off by default: in this small set it lowered top-1 on an
+ambiguous query, matching the design lesson in [retrieval design](docs/retrieval.md).
+The curated outputs are under [examples/results](examples/results/README.md).
+
 ## Evidence and boundaries
 
 Each operation can include before and after screenshots, a DOM outline, source
@@ -229,8 +298,9 @@ location, timing and an append-only event record. Capture is disabled by default
 for custom origins. Synthetic input and local artifacts should be used for
 experiments. Per-attempt `console.jsonl` and `network.jsonl` keep only levels,
 status codes, methods and resource types, never URLs, headers, bodies or console
-text. The public report is single-language offline HTML plus JSON, without video,
-bilingual switching, backup rotation or cross-job aggregation; see
+text. The public report is single-language offline HTML plus JSON, plus a count-only
+`aggregate` command and sanitized `Jenkinsfile.parallel` example; it does not include
+video, bilingual switching, backup rotation or a remote report service; see
 [reporting boundaries](docs/engineering.md#reporting-boundaries).
 
 The public project keeps these rules executable.
@@ -274,6 +344,7 @@ ruff check .
 ruff format --check .
 python -m pytest -q
 agent-e2e bench
+agent-e2e hybrid-eval --out artifacts/hybrid-eval
 python tools/release.py
 ```
 

@@ -15,7 +15,10 @@ Return JSON only with id, title, python and yaml. The Python must contain exactl
 use only ui.open, ui.click, ui.fill, ui.check_text and ui.check_visible, and keep business checks
 from the acceptance criteria. Use stable accessible locators or test IDs observed in the snapshot.
 Never include credentials, network requests, sleeps, eval, subprocess, imports, or arbitrary code.
-If requirement test_steps are provided, produce one YAML step per test step in the same order.
+If requirement.case_id is provided, use it as the case id; use requirement.title (or the title
+given in the requirement) as the title. If requirement.step is provided, cover only that single
+step with one YAML step and one ui.step block. Otherwise, if requirement test_steps are provided,
+produce one YAML step per test step in the same order.
 If verification_failures are provided, correct the reported failure without weakening or changing
 business expectations."""
 
@@ -87,6 +90,9 @@ def prompt(
     sources: list[dict],
     requirement: Requirement | None = None,
     feedback: list[dict] | None = None,
+    *,
+    case_id: str | None = None,
+    step: tuple[int, str] | None = None,
 ):
     cited = [
         {"source": f"{item['file']}#L{item['line']}", "text": item["text"][:1200]}
@@ -101,6 +107,12 @@ def prompt(
             details["priority"] = requirement.priority
         if requirement.test_steps:
             details["test_steps"] = list(requirement.test_steps)
+        if case_id:
+            details["case_id"] = case_id
+        if step:
+            details["step_index"] = step[0]
+            details["step"] = step[1]
+            details["test_steps"] = [step[1]]
         payload["requirement"] = details
     if feedback:
         payload["verification_failures"] = _feedback(feedback)
@@ -117,6 +129,9 @@ def build_case(
     knowledge: KnowledgeProvider | None = None,
     requirement: Requirement | None = None,
     feedback: list[dict] | None = None,
+    case_id: str | None = None,
+    expected_title: str | None = None,
+    step: tuple[int, str] | None = None,
 ):
     search = knowledge if knowledge is not None else library(db)
     evidence = search.search(criteria, 5)
@@ -125,7 +140,15 @@ def build_case(
             {"role": "system", "content": SYSTEM},
             {
                 "role": "user",
-                "content": prompt(criteria, snapshot, evidence, requirement, feedback),
+                "content": prompt(
+                    criteria,
+                    snapshot,
+                    evidence,
+                    requirement,
+                    feedback,
+                    case_id=case_id,
+                    step=step,
+                ),
             },
         ],
         model,
@@ -138,9 +161,12 @@ def build_case(
         raise ValueError("Author model returned a non-object JSON value")
     plan = validate_case(payload)
     if requirement is not None:
-        if payload["id"] != requirement.key or payload["title"] != requirement.title:
+        wanted_id = case_id or requirement.key
+        wanted_title = expected_title or requirement.title
+        if payload["id"] != wanted_id or payload["title"] != wanted_title:
             raise ValueError("Generated case id and title must match the requirement")
-        if requirement.test_steps and len(plan["steps"]) != len(requirement.test_steps):
+        expected_steps = [step[1]] if step else list(requirement.test_steps)
+        if expected_steps and len(plan["steps"]) != len(expected_steps):
             raise ValueError("Generated YAML steps must match the requirement test steps")
         provenance = {"key": requirement.key, "title": requirement.title}
         if requirement.component:
@@ -149,6 +175,9 @@ def build_case(
             provenance["priority"] = requirement.priority
         if requirement.test_steps:
             provenance["test_steps"] = list(requirement.test_steps)
+        if step:
+            provenance["step_index"] = step[0]
+            provenance["step"] = step[1]
         plan = {**plan, "requirement": provenance}
     return payload, plan, evidence
 
@@ -183,6 +212,9 @@ def author(
     knowledge: KnowledgeProvider | None = None,
     requirement: Requirement | None = None,
     feedback: list[dict] | None = None,
+    case_id: str | None = None,
+    expected_title: str | None = None,
+    step: tuple[int, str] | None = None,
 ):
     payload, plan, evidence = build_case(
         criteria,
@@ -193,6 +225,9 @@ def author(
         knowledge=knowledge,
         requirement=requirement,
         feedback=feedback,
+        case_id=case_id,
+        expected_title=expected_title,
+        step=step,
     )
     py, yaml = write_case(payload, plan, output)
     return py, yaml, evidence
@@ -210,6 +245,9 @@ def author_with_verification(
     requirement: Requirement | None = None,
     verify=None,
     retries: int = 0,
+    case_id: str | None = None,
+    expected_title: str | None = None,
+    step: tuple[int, str] | None = None,
 ):
     """Author a case, optionally verify it and feed bounded failure evidence back."""
     if not 0 <= retries <= 2:
@@ -227,6 +265,9 @@ def author_with_verification(
             knowledge=knowledge,
             requirement=requirement,
             feedback=feedback,
+            case_id=case_id,
+            expected_title=expected_title,
+            step=step,
         )
         if previous is not None:
             for path in previous:
@@ -242,3 +283,77 @@ def author_with_verification(
         if not feedback:
             return py, yaml, evidence, verification, attempt
     return py, yaml, evidence, verification, attempt
+
+
+def author_requirement(
+    requirement: Requirement,
+    output: Path,
+    client,
+    model: str,
+    snapshot: str = "",
+    db: Path | None = None,
+    *,
+    knowledge: KnowledgeProvider | None = None,
+    verify=None,
+    retries: int = 0,
+):
+    """Author one scenario pair per requirement test step, or one pair without steps."""
+    steps = list(requirement.test_steps)
+    if not steps:
+        py, yaml, evidence, verification, attempts = author_with_verification(
+            requirement.acceptance_criteria,
+            output,
+            client,
+            model,
+            snapshot,
+            db,
+            knowledge=knowledge,
+            requirement=requirement,
+            verify=verify,
+            retries=retries,
+        )
+        return [
+            {
+                "step_index": None,
+                "step": None,
+                "python": py,
+                "yaml": yaml,
+                "sources": len(evidence),
+                "generation_attempts": attempts,
+                "verification": verification,
+                "verified": bool(verification and verification["ok"]),
+            }
+        ]
+    results = []
+    total = len(steps)
+    for index, text in enumerate(steps, 1):
+        case_id = requirement.key if total == 1 else f"{requirement.key}-{index:02d}"
+        title = requirement.title if total == 1 else f"{requirement.title} · step {index}"
+        py, yaml, evidence, verification, attempts = author_with_verification(
+            requirement.acceptance_criteria,
+            output,
+            client,
+            model,
+            snapshot,
+            db,
+            knowledge=knowledge,
+            requirement=requirement,
+            verify=verify,
+            retries=retries,
+            case_id=case_id,
+            expected_title=title,
+            step=(index, text),
+        )
+        results.append(
+            {
+                "step_index": index,
+                "step": text,
+                "python": py,
+                "yaml": yaml,
+                "sources": len(evidence),
+                "generation_attempts": attempts,
+                "verification": verification,
+                "verified": bool(verification and verification["ok"]),
+            }
+        )
+    return results

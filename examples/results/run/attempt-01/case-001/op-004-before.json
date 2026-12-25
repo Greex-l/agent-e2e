@@ -1,0 +1,65 @@
+[
+  {
+    "tag": "h1",
+    "role": null,
+    "testid": null,
+    "label": null,
+    "text": "Dune Light"
+  },
+  {
+    "tag": "button",
+    "role": null,
+    "testid": "buy-print",
+    "label": null,
+    "text": "Add print"
+  },
+  {
+    "tag": "h2",
+    "role": null,
+    "testid": null,
+    "label": null,
+    "text": "Your basket"
+  },
+  {
+    "tag": "span",
+    "role": null,
+    "testid": "subtotal",
+    "label": null,
+    "text": "$40.00"
+  },
+  {
+    "tag": "input",
+    "role": null,
+    "testid": null,
+    "label": "Offer code",
+    "text": ""
+  },
+  {
+    "tag": "button",
+    "role": null,
+    "testid": null,
+    "label": null,
+    "text": "Apply"
+  },
+  {
+    "tag": "p",
+    "role": "status",
+    "testid": null,
+    "label": null,
+    "text": ""
+  },
+  {
+    "tag": "span",
+    "role": null,
+    "testid": "discount",
+    "label": null,
+    "text": "$0.00"
+  },
+  {
+    "tag": "span",
+    "role": null,
+    "testid": "total",
+    "label": null,
+    "text": "$40.00"
+  }
+]

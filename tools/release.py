@@ -19,13 +19,14 @@ TOP = {
     "CONTRIBUTING.md",
     "SECURITY.md",
     "Jenkinsfile",
+    "Jenkinsfile.parallel",
 }
 TYPES = {
     "src": {".md", ".py", ".yaml", ".html", ".js", ".css"},
     "tests": {".py"},
     "tools": {".py"},
     "docs": {".md"},
-    "examples": {".md", ".json"},
+    "examples": {".md", ".json", ".jsonl", ".html", ".diff", ".png"},
     ".agents": {".md"},
     ".github": {".yml", ".yaml", ".md"},
 }
@@ -80,7 +81,9 @@ def problems(files):
         yield f"Missing required file: {missing}"
     for name, body in files.items():
         path = PurePosixPath(name)
-        if name in {"docs/report.png", "docs/maintenance.png"}:
+        if name in {"docs/report.png", "docs/maintenance.png"} or (
+            name.startswith("examples/results/") and path.suffix == ".png"
+        ):
             if not body.startswith(b"\x89PNG\r\n\x1a\n") or len(body) > 1_000_000:
                 yield f"Unexpected preview: {name}"
             continue

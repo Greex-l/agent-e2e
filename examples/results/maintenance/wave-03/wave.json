@@ -1,0 +1,73 @@
+{
+  "name": "wave-03",
+  "seconds": 9.3,
+  "groups": 2,
+  "problems": [],
+  "ok": true,
+  "cases": [
+    {
+      "id": "BASKET-001",
+      "title": "Restore 1 × Dune Light · PAPER10",
+      "feature": "restore",
+      "status": "passed",
+      "history": [
+        "passed"
+      ],
+      "reason": "passed",
+      "folder": "wave-03/shard-001",
+      "failures": [],
+      "ms": 141,
+      "created": 1,
+      "cleaned": 1,
+      "cleanup": "verified"
+    },
+    {
+      "id": "PRINT-02",
+      "title": "Replace a valid code with an invalid one",
+      "feature": "checkout",
+      "status": "passed",
+      "history": [
+        "passed"
+      ],
+      "reason": "passed",
+      "folder": "wave-03/shard-001",
+      "failures": [],
+      "ms": 174,
+      "created": 0,
+      "cleaned": 0,
+      "cleanup": "verified"
+    },
+    {
+      "id": "PRINT-01",
+      "title": "Apply a studio discount",
+      "feature": "checkout",
+      "status": "passed",
+      "history": [
+        "passed"
+      ],
+      "reason": "passed",
+      "folder": "wave-03/shard-002",
+      "failures": [],
+      "ms": 162,
+      "created": 0,
+      "cleaned": 0,
+      "cleanup": "verified"
+    },
+    {
+      "id": "PRINT-03",
+      "title": "Apply the offer to two prints",
+      "feature": "checkout",
+      "status": "passed",
+      "history": [
+        "passed"
+      ],
+      "reason": "passed",
+      "folder": "wave-03/shard-002",
+      "failures": [],
+      "ms": 158,
+      "created": 0,
+      "cleaned": 0,
+      "cleanup": "verified"
+    }
+  ]
+}

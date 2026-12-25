@@ -1,0 +1,5 @@
+id: FLAKY-PAGE
+title: Page through the print catalog
+steps:
+  - id: next
+    text: Open the catalog and check the first row on page two.

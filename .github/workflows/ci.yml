@@ -10,7 +10,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -28,7 +28,19 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: python -m pytest -q
-      - run: agent-e2e bench
+      - run: agent-e2e bench --out artifacts/bench
       - run: agent-e2e index
-      - run: agent-e2e maintain --variant intermittent --workers 2 --shards 2 --baskets 1 --streak 2 --db .agent-e2e/knowledge.npz
+      - run: agent-e2e hybrid-eval --out artifacts/hybrid-eval
+      - run: agent-e2e explore-agent examples/explore-agent/manifest.json --portal --out artifacts/explore-agent
+      - run: agent-e2e maintain --variant intermittent --workers 2 --shards 2 --baskets 1 --streak 2 --db .agent-e2e/knowledge.npz --out artifacts/maintain-intermittent
+      - run: agent-e2e maintain --variant base --workers 4 --shards 8 --baskets 100 --streak 1 --probe 1 --rounds 0 --out artifacts/demo-103
+      - run: agent-e2e aggregate --collect-root artifacts/demo-103 --out artifacts/aggregate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports-py${{ matrix.python }}
+          path: |
+            artifacts/
+            examples/results/
+          retention-days: 7
       - run: python -m build

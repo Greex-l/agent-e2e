@@ -1,0 +1,86 @@
+// Sanitized parallel parent example.
+// Fan out child builds on a pinned commit, copy their artifacts, then aggregate
+// counts into one offline report. Child jobs run this repository's Jenkinsfile
+// and must accept GIT_REF, WORKERS and BASKETS parameters.
+// Plugins: Copy Artifact, Pipeline Utility Steps, HTML Publisher.
+properties([
+    parameters([
+        string(name: 'BRANCH', defaultValue: 'main', description: 'Branch, tag or commit SHA to pin'),
+        string(name: 'GROUPS', defaultValue: 'shop', description: 'Comma-separated child groups'),
+        string(name: 'CHILD_JOB_PREFIX', defaultValue: 'lab/agent-e2e', description: 'Child job prefix'),
+        string(name: 'WORKERS', defaultValue: '3', description: 'Browser concurrency per child'),
+        string(name: 'BASKETS', defaultValue: '9', description: 'API scenarios per child')
+    ])
+])
+
+node {
+    def pinned = ''
+    def collect = 'collect'
+    def report = 'Report/aggregate'
+    try {
+        checkout scm
+        if (params.BRANCH && params.BRANCH != 'main') {
+            checkout([$class: 'GitSCM',
+                      branches: [[name: params.BRANCH]],
+                      extensions: scm.extensions,
+                      userRemoteConfigs: scm.userRemoteConfigs])
+        }
+        pinned = sh(returnStdout: true, script: 'git rev-parse HEAD').trim()
+        echo "Pinned commit: ${pinned}"
+        def groups = (params.GROUPS ?: 'shop').split(',').collect { it.trim() }.findAll { it }
+        if (!groups) {
+            error 'GROUPS must name at least one child group'
+        }
+        def branches = [:]
+        groups.each { group ->
+            def label = group.replaceAll('[^0-9A-Za-z._-]', '-')
+            def childJob = "${params.CHILD_JOB_PREFIX}-${group}"
+            branches[label] = {
+                def run = build(
+                    job: childJob,
+                    parameters: [
+                        string(name: 'GIT_REF', value: pinned),
+                        string(name: 'WORKERS', value: params.WORKERS ?: '3'),
+                        string(name: 'BASKETS', value: params.BASKETS ?: '9')
+                    ],
+                    wait: true,
+                    propagate: false
+                )
+                writeFile(
+                    file: "${collect}/${label}/build_info.json",
+                    text: groovy.json.JsonOutput.toJson([
+                        label: label,
+                        group: group,
+                        git_ref: pinned,
+                        job: childJob,
+                        build_number: run.number,
+                        result: run.result
+                    ])
+                )
+                copyArtifacts(
+                    projectName: childJob,
+                    selector: specific(run.number.toString()),
+                    filter: 'artifacts/**',
+                    target: "${collect}/${label}",
+                    optional: true
+                )
+                echo "[${label}] ${childJob} #${run.number} -> ${run.result}"
+            }
+        }
+        parallel branches
+        sh "python3 -m agent_e2e aggregate --collect-root ${collect} --out ${report}"
+        def status = readJSON file: "${report}/status.json"
+        currentBuild.result = status.build_result
+        publishHTML(target: [
+            allowMissing: false,
+            alwaysLinkToLastBuild: true,
+            keepAll: true,
+            reportDir: report,
+            reportFiles: 'index.html',
+            reportName: 'Aggregate report'
+        ])
+        archiveArtifacts artifacts: "${report}/**, ${collect}/**", allowEmptyArchive: true
+    } finally {
+        cleanWs()
+    }
+}

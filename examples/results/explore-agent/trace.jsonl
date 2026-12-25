@@ -1,0 +1,22 @@
+{"ts": "2026-12-25T23:46:45", "node": "start", "case": "STUDIO-01", "feature": "studio", "headless": true}
+{"ts": "2026-12-25T23:46:45", "node": "login", "action": "start", "origin": "http://127.0.0.1:58883"}
+{"ts": "2026-12-25T23:46:46", "node": "login", "ok": true, "fallback": false, "note": "deterministic login succeeded", "events": []}
+{"ts": "2026-12-25T23:46:46", "node": "explore", "step": 1, "msg_chars": 1876}
+{"ts": "2026-12-25T23:46:46", "node": "explore", "tool_calls": 1}
+{"ts": "2026-12-25T23:46:46", "node": "tool", "op": 1, "tool": "pw", "args": {"action": "click", "ref": "f1e6"}}
+{"ts": "2026-12-25T23:46:46", "node": "explore", "step": 2, "msg_chars": 1945}
+{"ts": "2026-12-25T23:46:46", "node": "explore", "tool_calls": 1}
+{"ts": "2026-12-25T23:46:46", "node": "tool", "op": 2, "tool": "pw", "args": {"action": "click", "ref": "f1e5"}}
+{"ts": "2026-12-25T23:46:46", "node": "explore", "step": 3, "msg_chars": 2014}
+{"ts": "2026-12-25T23:46:46", "node": "explore", "tool_calls": 1}
+{"ts": "2026-12-25T23:46:46", "node": "tool", "op": 3, "tool": "pw", "args": {"action": "click", "ref": "f1e5"}}
+{"ts": "2026-12-25T23:46:46", "node": "explore", "step": 4, "msg_chars": 2083}
+{"ts": "2026-12-25T23:46:46", "node": "explore", "tool_calls": 1}
+{"ts": "2026-12-25T23:46:46", "node": "tool", "op": 4, "tool": "pw", "args": {"action": "click", "ref": "f1e5"}}
+{"ts": "2026-12-25T23:46:46", "node": "explore", "step": 5, "msg_chars": 2152}
+{"ts": "2026-12-25T23:46:46", "node": "explore", "tool_calls": 2}
+{"ts": "2026-12-25T23:46:46", "node": "tool", "op": 5, "tool": "remember", "args": {"text": "Offline exploration completed the requested actions."}}
+{"ts": "2026-12-25T23:46:46", "node": "tool", "op": 6, "tool": "finish_exploration", "args": {"status": "done", "summary": "Offline demo completed."}}
+{"ts": "2026-12-25T23:46:46", "node": "finalize", "reason": "done"}
+{"ts": "2026-12-25T23:46:48", "node": "finalize", "closed": true}
+{"ts": "2026-12-25T23:46:48", "node": "finalize", "report": "report.md"}

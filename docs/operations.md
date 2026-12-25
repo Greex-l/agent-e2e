@@ -49,6 +49,19 @@ the candidate is discarded and the other failed price checks remain in the queue
 Use `--rounds 0` for diagnosis alone. A clean initial wave counts once regardless
 of the number of probe attempts.
 
+The `slow`, `dropped`, `pagination` and `error500` variants exercise suspended
+failure classes. The bundled `flaky/` suite passes on `base` and fails with the
+expected reason on each fault variant: `slow` produces an intercepted click
+(`interaction-review`), `dropped` and `pagination` fail a check (`product-review`)
+and `error500` fails the page open (`execution`). Run the suite directly or through
+`agent-e2e maintain --suite src/agent_e2e/flaky --variant slow --workers 1 --shards 1 --probe 1`
+to see suspension without repair.
+
+`agent-e2e aggregate --collect-root <parent> --out <dir>` merges child run or
+maintenance folders into one offline count report (`status.json`, `features.json`,
+`report.md`, `index.html`). Missing or unreadable children become `FAILURE`, mixed
+outcomes become `UNSTABLE` and only all-success children become `SUCCESS`.
+
 ### Reading the results
 
 Open the printed `index.html`. Select a wave and filter for `unstable`. Follow
@@ -191,6 +204,9 @@ and keeps 14 builds. It uses **one Jenkins node** with local parallel browser pr
 The [stage driver](../tools/ci.py) uses fixed commands on Windows and Unix. The private
 parent/child topology, verify-then-full loop and hour-scale session constraints are
 described in [CI and unattended maintenance](architecture.md#ci-and-unattended-maintenance).
+[Jenkinsfile.parallel](../Jenkinsfile.parallel) is a sanitized parent fan-out example:
+it pins a commit, triggers child groups with `GIT_REF`, copies `artifacts/**`, runs
+`agent-e2e aggregate` and publishes the merged report.
 
 `PREPARE=true` creates a venv and installs the package and Chromium. With `PREPARE=false`
 provide the current checkout installed in the node interpreter and a working browser.
@@ -225,9 +241,15 @@ leaves the remote build alone. Check the queue before sending another request.
 | Three simultaneous local proposals for a shared retired control | Three scoped fixes, then three clean waves |
 | Faulty-price app | Blocked with the total mismatch preserved |
 | [Jenkinsfile Runner](https://github.com/jenkinsci/jenkinsfile-runner) on a prepared Windows node | 12 cases, 45 verified cleanups, archived summary |
+| Base 103-case run, 4 workers, 8 shards, one wave | 103/103 passed, 50.64 s, 100 baskets created and cleaned, 103 verified cleanup rows |
+| Intermittent run, 2 workers, 2 shards, 1 basket, streak 2 | 4 cases, 3 waves, 1 unstable repaired, 60.55 s, verified |
+| Hybrid ablation on the synthetic corpus | vector top-1 0.75 / fresh page 0; hybrid 0.875 / fresh page 1; rerank 0.75 |
+| Offline exploration agent against the loopback portal | done, login ok, 5 steps, handoff files written |
 
-The 103 cases comprise three journeys and 50 quantities × two offer states. Two initial
-samples plus three clean waves account for 500 created and deleted API baskets. The
-single eligible button made the model choice narrow. This is an integration exercise.
-It does not estimate a general repair rate. The remote API contract used a local HTTP
-fixture. Hosted scheduling and multi-node execution were outside this run.
+Curated outputs from these local runs are in
+[examples/results](../examples/results/README.md). The 103 cases comprise three journeys
+and 50 quantities × two offer states. Two initial samples plus three clean waves account
+for 500 created and deleted API baskets in the older model exercise. The single eligible
+button made the model choice narrow. This is an integration exercise. It does not
+estimate a general repair rate. The remote API contract used a local HTTP fixture.
+Hosted scheduling and multi-node execution were outside these runs.

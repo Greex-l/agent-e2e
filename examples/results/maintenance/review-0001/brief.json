@@ -1,0 +1,102 @@
+{
+  "case": "PRINT-01",
+  "category": "locator-review",
+  "history": [
+    "failed",
+    "passed"
+  ],
+  "plan": {
+    "id": "PRINT-01",
+    "title": "Apply a studio discount",
+    "steps": [
+      {
+        "id": "choose",
+        "text": "Add one Dune Light print to an empty basket."
+      },
+      {
+        "id": "redeem",
+        "text": "Apply the PAPER10 offer."
+      },
+      {
+        "id": "receipt",
+        "text": "Verify the confirmation, $40.00 subtotal, $4.00 discount and $36.00 total."
+      }
+    ]
+  },
+  "failures": [
+    {
+      "attempt": 1,
+      "id": "op-002",
+      "step": "choose",
+      "kind": "click",
+      "label": "Add one print",
+      "source": "test_offer.py:8",
+      "status": "failed",
+      "before": "case-001/op-002-before.png",
+      "before_dom": "case-001/op-002-before.json",
+      "error": "TimeoutError",
+      "error_category": "timeout",
+      "ms": 1808,
+      "after": "case-001/op-002-after.png",
+      "after_dom": "case-001/op-002-after.json"
+    }
+  ],
+  "outline": [
+    {
+      "tag": "h1",
+      "role": null,
+      "testid": null,
+      "label": null,
+      "text": "Dune Light"
+    },
+    {
+      "tag": "button",
+      "role": null,
+      "testid": "buy-print",
+      "label": null,
+      "text": "Add print"
+    },
+    {
+      "tag": "h2",
+      "role": null,
+      "testid": null,
+      "label": null,
+      "text": "Your basket"
+    }
+  ],
+  "sources": [
+    {
+      "file": "catalog.md",
+      "line": 4,
+      "end": 10,
+      "section": "Add print control · 按钮改名与定位器漂移",
+      "text": "The catalog button used to say Add to basket. In the new layout Add print creates\nthe same basket item. The stable test ID is buy-print. For a click TimeoutError\nduring choose, confirm that exactly one matching button exists in the live DOM,\nthen check the receipt on both versions. A missing product is a separate issue.\n按钮改名后先检查页面控件是否唯一，定位器变化不应改变价格预期。",
+      "fingerprint": "8fc27af02c16",
+      "bm25": 7.685,
+      "cosine": 0.939,
+      "rrf": 0.095238
+    },
+    {
+      "file": "offers.md",
+      "line": 4,
+      "end": 10,
+      "section": "Receipt total and discount · 优惠码折扣和总价",
+      "text": "PAPER10 deducts ten percent from the entire subtotal. One print at $40.00\nreceives a $4.00 discount, leaving a $36.00 total. A confirmation message alone\ndoes not prove the correct amount was charged. Check both rows. A correct\ndiscount with an unchanged total is a possible product regression.\n优惠码生效后若折扣正确但总价没有降低，保留断言并报告价格缺陷。",
+      "fingerprint": "640e9ba96eb2",
+      "bm25": 2.11,
+      "cosine": 0.294,
+      "rrf": 0.088933
+    },
+    {
+      "file": "offers.md",
+      "line": 18,
+      "end": 21,
+      "section": "Repeat submission · 重复提交",
+      "text": "An offer is idempotent. Entering PAPER10 twice must not stack the discount.\nThe customer receives ten percent once, including a basket with two prints.\n重复提交不应叠加折扣。",
+      "fingerprint": "cff5a115a11d",
+      "bm25": 1.13,
+      "cosine": 0.383,
+      "rrf": 0.085455
+    }
+  ]
+}

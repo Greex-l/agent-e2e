@@ -1,0 +1,2 @@
+{"test": "test_offer.py::test_studio_discount", "kind": "http", "op": 1, "status": 200, "method": "GET", "resource": "document"}
+{"test": "test_offer.py::test_studio_discount", "kind": "http", "op": 1, "status": 200, "method": "GET", "resource": "fetch"}

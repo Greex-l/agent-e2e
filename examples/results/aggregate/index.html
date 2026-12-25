@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aggregate report</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f4;color:#17343a;font:16px/1.5 system-ui,sans-serif}
+main{width:min(92%,1040px);margin:7vh auto}
+code,.eyebrow{font:12px/1.5 'Courier New',monospace;letter-spacing:1.2px;text-transform:uppercase;color:#446574}
+h1{font:normal clamp(32px,5vw,50px)/1.05 Georgia,serif;letter-spacing:-1.5px;margin:12px 0}
+.panel{background:#fff;border-radius:14px;padding:22px;margin:22px 0;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #dde4e4}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.8px;color:#5e6861}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:600}
+.SUCCESS{background:#dcefe5;color:#106d53}.UNSTABLE{background:#f7ecd4;color:#8a5a12}.FAILURE{background:#f6dcd8;color:#9c2f1e}
+.muted{color:#62716c;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+ <div class="eyebrow">Agent E2E / Aggregate report</div>
+ <h1 id="verdict">Loading…</h1>
+ <p class="muted" id="totals"></p>
+ <div class="panel">
+  <table>
+   <thead><tr><th>Report</th><th>Kind</th><th>Result</th><th>Total</th><th>Passed</th><th>Failed</th><th>Blocked</th><th>Unstable</th><th>Pass rate</th></tr></thead>
+   <tbody id="rows"></tbody>
+  </table>
+ </div>
+ <p class="muted">Merged counts only. Open each child report for operation evidence. Missing or contradictory reports never become green.</p>
+</main>
+<script type="application/json" id="payload">{"status": {"schema": 1, "build_result": "SUCCESS", "reports": 1, "total": 103, "passed": 103, "failed": 0, "blocked": 0, "unstable": 0, "passrate": 1.0, "suspended": 0, "repaired": 0}, "features": [{"label": "maintenance-20261225-154823-fadc71", "kind": "maintenance", "result": "SUCCESS", "total": 103, "passed": 103, "failed": 0, "blocked": 0, "unstable": 0, "passrate": 1.0, "suspended": 0, "repaired": 0, "source": "maintenance-20261225-154823-fadc71"}]}</script>
+<script>
+const data = JSON.parse(document.getElementById('payload').textContent);
+const status = data.status;
+const labels = {SUCCESS: 'All reports passed', UNSTABLE: 'Review required', FAILURE: 'Build failed'};
+document.getElementById('verdict').textContent = labels[status.build_result] || 'Review required';
+document.getElementById('totals').textContent =
+  status.reports + ' reports · ' + status.total + ' cases · ' + status.passed + ' passed · ' +
+  status.failed + ' failed · ' + status.blocked + ' blocked · ' + status.unstable + ' unstable';
+const tbody = document.getElementById('rows');
+for (const row of data.features) {
+  const tr = document.createElement('tr');
+  const values = [row.label, row.kind, row.result, row.total, row.passed, row.failed, row.blocked, row.unstable, row.passrate];
+  values.forEach((value, index) => {
+    const td = document.createElement('td');
+    if (index === 2) {
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + row.result;
+      badge.textContent = row.result;
+      td.appendChild(badge);
+    } else {
+      td.textContent = String(value);
+    }
+    tr.appendChild(td);
+  });
+  if (row.error) tr.title = row.error;
+  tbody.appendChild(tr);
+}
+</script>
+</body>
+</html>

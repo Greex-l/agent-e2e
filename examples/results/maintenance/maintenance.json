@@ -1,0 +1,308 @@
+{
+  "demo": true,
+  "proposer": "reference",
+  "schema": 1,
+  "status": "verified",
+  "goal": 2,
+  "streak": 2,
+  "workers": 2,
+  "repair_workers": 1,
+  "variant": "intermittent",
+  "waves": [
+    {
+      "name": "wave-01",
+      "seconds": 18.7,
+      "groups": 2,
+      "problems": [],
+      "ok": false,
+      "cases": [
+        {
+          "id": "BASKET-001",
+          "title": "Restore 1 × Dune Light · PAPER10",
+          "feature": "restore",
+          "status": "passed",
+          "history": [
+            "passed",
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-01/shard-001",
+          "failures": [],
+          "ms": 133,
+          "created": 2,
+          "cleaned": 2,
+          "cleanup": "verified"
+        },
+        {
+          "id": "PRINT-02",
+          "title": "Replace a valid code with an invalid one",
+          "feature": "checkout",
+          "status": "passed",
+          "history": [
+            "passed",
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-01/shard-001",
+          "failures": [],
+          "ms": 172,
+          "created": 0,
+          "cleaned": 0,
+          "cleanup": "verified"
+        },
+        {
+          "id": "PRINT-01",
+          "title": "Apply a studio discount",
+          "feature": "checkout",
+          "status": "unstable",
+          "history": [
+            "failed",
+            "passed"
+          ],
+          "reason": "locator-review",
+          "folder": "wave-01/shard-002",
+          "failures": [
+            {
+              "attempt": 1,
+              "id": "op-002",
+              "step": "choose",
+              "kind": "click",
+              "label": "Add one print",
+              "source": "test_offer.py:8",
+              "status": "failed",
+              "before": "case-001/op-002-before.png",
+              "before_dom": "case-001/op-002-before.json",
+              "error": "TimeoutError",
+              "error_category": "timeout",
+              "ms": 1808,
+              "after": "case-001/op-002-after.png",
+              "after_dom": "case-001/op-002-after.json"
+            }
+          ],
+          "ms": 1003,
+          "created": 0,
+          "cleaned": 0,
+          "cleanup": "verified"
+        },
+        {
+          "id": "PRINT-03",
+          "title": "Apply the offer to two prints",
+          "feature": "checkout",
+          "status": "passed",
+          "history": [
+            "passed",
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-01/shard-002",
+          "failures": [],
+          "ms": 160,
+          "created": 0,
+          "cleaned": 0,
+          "cleanup": "verified"
+        }
+      ]
+    },
+    {
+      "name": "wave-02",
+      "seconds": 10.11,
+      "groups": 2,
+      "problems": [],
+      "ok": true,
+      "cases": [
+        {
+          "id": "PRINT-01",
+          "title": "Apply a studio discount",
+          "feature": "checkout",
+          "status": "passed",
+          "history": [
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-02/shard-001",
+          "failures": [],
+          "ms": 161,
+          "created": 0,
+          "cleaned": 0,
+          "cleanup": "verified"
+        },
+        {
+          "id": "BASKET-001",
+          "title": "Restore 1 × Dune Light · PAPER10",
+          "feature": "restore",
+          "status": "passed",
+          "history": [
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-02/shard-002",
+          "failures": [],
+          "ms": 140,
+          "created": 1,
+          "cleaned": 1,
+          "cleanup": "verified"
+        },
+        {
+          "id": "PRINT-03",
+          "title": "Apply the offer to two prints",
+          "feature": "checkout",
+          "status": "passed",
+          "history": [
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-02/shard-002",
+          "failures": [],
+          "ms": 157,
+          "created": 0,
+          "cleaned": 0,
+          "cleanup": "verified"
+        },
+        {
+          "id": "PRINT-02",
+          "title": "Replace a valid code with an invalid one",
+          "feature": "checkout",
+          "status": "passed",
+          "history": [
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-02/shard-002",
+          "failures": [],
+          "ms": 171,
+          "created": 0,
+          "cleaned": 0,
+          "cleanup": "verified"
+        }
+      ]
+    },
+    {
+      "name": "wave-03",
+      "seconds": 9.3,
+      "groups": 2,
+      "problems": [],
+      "ok": true,
+      "cases": [
+        {
+          "id": "BASKET-001",
+          "title": "Restore 1 × Dune Light · PAPER10",
+          "feature": "restore",
+          "status": "passed",
+          "history": [
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-03/shard-001",
+          "failures": [],
+          "ms": 141,
+          "created": 1,
+          "cleaned": 1,
+          "cleanup": "verified"
+        },
+        {
+          "id": "PRINT-02",
+          "title": "Replace a valid code with an invalid one",
+          "feature": "checkout",
+          "status": "passed",
+          "history": [
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-03/shard-001",
+          "failures": [],
+          "ms": 174,
+          "created": 0,
+          "cleaned": 0,
+          "cleanup": "verified"
+        },
+        {
+          "id": "PRINT-01",
+          "title": "Apply a studio discount",
+          "feature": "checkout",
+          "status": "passed",
+          "history": [
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-03/shard-002",
+          "failures": [],
+          "ms": 162,
+          "created": 0,
+          "cleaned": 0,
+          "cleanup": "verified"
+        },
+        {
+          "id": "PRINT-03",
+          "title": "Apply the offer to two prints",
+          "feature": "checkout",
+          "status": "passed",
+          "history": [
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-03/shard-002",
+          "failures": [],
+          "ms": 158,
+          "created": 0,
+          "cleaned": 0,
+          "cleanup": "verified"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "PRINT-01",
+      "feature": "checkout",
+      "wave": "wave-01",
+      "folder": "review-0001",
+      "reason": "locator-review",
+      "status": "unstable",
+      "references": [
+        "catalog.md#L4",
+        "offers.md#L4",
+        "offers.md#L18"
+      ],
+      "result": "verified",
+      "attempts": [
+        {
+          "folder": "review-0001/candidate-01",
+          "result": "verified"
+        }
+      ]
+    }
+  ],
+  "timings": {
+    "BASKET-001": 141,
+    "PRINT-02": 174,
+    "PRINT-01": 162,
+    "PRINT-03": 158
+  },
+  "total": 4,
+  "seconds": 60.55,
+  "summary": {
+    "schema": 1,
+    "status": "verified",
+    "goal": 2,
+    "streak": 2,
+    "workers": 2,
+    "repair_workers": 1,
+    "variant": "intermittent",
+    "proposer": "reference",
+    "seconds": 60.55,
+    "total": 4,
+    "waves": 3,
+    "issues": 1,
+    "repaired": 1,
+    "suspended": 0,
+    "unstable": 1,
+    "created": 4,
+    "cleaned": 4,
+    "cleanup_verified": 12,
+    "cleanup_unknown": 0,
+    "cleanup_failed": 0,
+    "final": {
+      "passed": 4
+    }
+  }
+}

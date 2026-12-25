@@ -48,6 +48,17 @@ agent-e2e maintain --variant intermittent --workers 5 --shards 10 --baskets 100 
 命令应返回 1。即使定位器已经恢复，错误的实付总价仍会让单例复验失败。
 原始断言、其他失败用例和现场都保留。只想诊断时用 `--rounds 0`。
 
+`slow`、`dropped`、`pagination` 和 `error500` 用于演练挂起类失败。内置 `flaky/` 套件在
+`base` 上通过，在对应故障版本上分别得到预期分类：`slow` 的点击被遮罩拦截
+（`interaction-review`），`dropped` 和 `pagination` 断言失败（`product-review`），
+`error500` 页面打开失败（`execution`）。可以直接运行该套件，或运行
+`agent-e2e maintain --suite src/agent_e2e/flaky --variant slow --workers 1 --shards 1 --probe 1`
+观察不自动修复的挂起流程。
+
+`agent-e2e aggregate --collect-root <父目录> --out <输出目录>` 会把多个子 run 或 maintenance
+目录合并为一份离线计数报告（`status.json`、`features.json`、`report.md`、`index.html`）。
+缺失或不可读的子报告记为 `FAILURE`，混合结果记为 `UNSTABLE`，只有全部子报告成功才是 `SUCCESS`。
+
 ### 如何读报告
 
 打开命令打印的 `index.html`，选择第一轮，把筛选框切到 `unstable`。
@@ -169,6 +180,8 @@ fixture 参数时，必须核对 setup 与 cleanup 信号；否则 cleanup 为 `
 Linux 需预装 Chromium 系统依赖。首次执行后注册参数和每日 `H H * * *` 计划。
 任务禁止重叠运行，90 分钟超时，保留最近 14 次构建。当前为**单 Jenkins 节点、多进程浏览器并行**。
 私有父子 job 拓扑、verify→全量循环和小时级会话约束见[架构说明](architecture.md#ci-and-unattended-maintenance)。
+[Jenkinsfile.parallel](../Jenkinsfile.parallel) 是脱敏的父 job 并发示例：固定 commit，带
+`GIT_REF` 触发子分组，回收 `artifacts/**`，调用 `agent-e2e aggregate` 并发布合并报告。
 
 [阶段执行脚本](../tools/ci.py) 支持 Windows 和 Unix。默认 `PREPARE=true` 建立虚拟环境并安装项目与 Chromium。
 已配置好当前项目、浏览器和推理库的节点可选 `PREPARE=false`，使用 `MODEL_PROVIDER=local` 或
@@ -197,7 +210,12 @@ agent-e2e jenkins --job lab/shop --start --workers 5 --baskets 100
 | 同一按钮改名，3 个模型提案并行 | 3 个独立补丁，合并后连续 3 轮全绿 |
 | 故意让折扣不计入总价 | 拒绝放行，保留价格断言和失败证据 |
 | [Jenkinsfile Runner](https://github.com/jenkinsci/jenkinsfile-runner) 与已配置的 Windows 环境 | 12 条通过，45 份数据清理成功，摘要归档成功 |
+| 103 用例 base 运行，4 并发、8 分片、单波次 | 103/103 通过，50.64 秒，创建并清理 100 个购物篮，103 行 cleanup 全部验证 |
+| intermittent 运行，2 并发、2 分片、1 个 basket、连续 2 轮 | 4 用例、3 波次、修复 1 个不稳定用例、60.55 秒、verified |
+| 合成语料混合检索消融 | vector top-1 0.75 / 新页面 0；hybrid 0.875 / 新页面 1；rerank 0.75 |
+| 离线探索 Agent 连接 loopback Portal | done、登录成功、5 步、写出交接文件 |
 
-103 条由 3 条手写流程和 50 种数量 × 2 种优惠码状态组成。首轮执行两次，再做三轮全量复验，共创建并清理 500 份购物篮。
+上述本地运行的精简输出见 [examples/results](../examples/results/README.md)。103 条由 3 条手写流程和
+50 种数量 × 2 种优惠码状态组成。旧模型实验首轮执行两次，再做三轮全量复验，共创建并清理 500 份购物篮。
 现场仅有一个满足知识库条件的候选按钮。这个实验用于验证各模块能否协同工作，不能推算通用模型的修复成功率。
 远端 API 通过本地 HTTP 测试服务验证，未接入托管 Jenkins 或多机集群。

@@ -1,0 +1,23 @@
+[
+  {
+    "tag": "h1",
+    "role": null,
+    "testid": null,
+    "label": null,
+    "text": "Dune Light"
+  },
+  {
+    "tag": "button",
+    "role": null,
+    "testid": "buy-print",
+    "label": null,
+    "text": "Add print"
+  },
+  {
+    "tag": "h2",
+    "role": null,
+    "testid": null,
+    "label": null,
+    "text": "Your basket"
+  }
+]

@@ -1,0 +1,534 @@
+{
+  "corpus": {
+    "pages": 6,
+    "chunks": 9,
+    "lagging": [
+      "KB-105"
+    ]
+  },
+  "queries": [
+    {
+      "query": "apply PAPER10 offer code discount total",
+      "expected": [
+        "KB-101"
+      ],
+      "variants": {
+        "vector": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-101",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": false,
+          "cql_note": ""
+        },
+        "hybrid": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-101",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        },
+        "hybrid+rerank": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-101",
+          "sources": [
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        }
+      }
+    },
+    {
+      "query": "cleanup owned basket verify 404",
+      "expected": [
+        "KB-102"
+      ],
+      "variants": {
+        "vector": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-102",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": false,
+          "cql_note": ""
+        },
+        "hybrid": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-102",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        },
+        "hybrid+rerank": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-102",
+          "sources": [
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        }
+      }
+    },
+    {
+      "query": "create draft order studio workspace",
+      "expected": [
+        "KB-103"
+      ],
+      "variants": {
+        "vector": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-103",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": false,
+          "cql_note": ""
+        },
+        "hybrid": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-103",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        },
+        "hybrid+rerank": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-103",
+          "sources": [
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        }
+      }
+    },
+    {
+      "query": "pagination next page duplicate rows",
+      "expected": [
+        "KB-104"
+      ],
+      "variants": {
+        "vector": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-104",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": false,
+          "cql_note": ""
+        },
+        "hybrid": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-104",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "cql_page"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        },
+        "hybrid+rerank": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-104",
+          "sources": [
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank",
+            "cql_page"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        }
+      }
+    },
+    {
+      "query": "returns policy within 30 days receipt",
+      "expected": [
+        "KB-105"
+      ],
+      "variants": {
+        "vector": {
+          "rank": null,
+          "top1": false,
+          "hit_at_3": false,
+          "found": false,
+          "mrr": 0.0,
+          "fresh_page_found": false,
+          "top_page": "KB-104",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": false,
+          "cql_note": ""
+        },
+        "hybrid": {
+          "rank": 6,
+          "top1": false,
+          "hit_at_3": false,
+          "found": true,
+          "mrr": 0.1667,
+          "fresh_page_found": true,
+          "top_page": "KB-104",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "cql_page"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        },
+        "hybrid+rerank": {
+          "rank": 6,
+          "top1": false,
+          "hit_at_3": false,
+          "found": true,
+          "mrr": 0.1667,
+          "fresh_page_found": true,
+          "top_page": "KB-102",
+          "sources": [
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank",
+            "cql_page"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        }
+      }
+    },
+    {
+      "query": "loading overlay intercepts pointer events",
+      "expected": [
+        "KB-104"
+      ],
+      "variants": {
+        "vector": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-104",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": false,
+          "cql_note": ""
+        },
+        "hybrid": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-104",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        },
+        "hybrid+rerank": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-104",
+          "sources": [
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        }
+      }
+    },
+    {
+      "query": "search request dropped unavailable",
+      "expected": [
+        "KB-103"
+      ],
+      "variants": {
+        "vector": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-103",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": false,
+          "cql_note": ""
+        },
+        "hybrid": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-103",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        },
+        "hybrid+rerank": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-103",
+          "sources": [
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        }
+      }
+    },
+    {
+      "query": "studio workspace tenant layout",
+      "expected": [
+        "KB-103"
+      ],
+      "variants": {
+        "vector": {
+          "rank": 2,
+          "top1": false,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 0.5,
+          "fresh_page_found": false,
+          "top_page": "KB-106",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": false,
+          "cql_note": ""
+        },
+        "hybrid": {
+          "rank": 1,
+          "top1": true,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 1.0,
+          "fresh_page_found": false,
+          "top_page": "KB-103",
+          "sources": [
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf",
+            "rrf"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        },
+        "hybrid+rerank": {
+          "rank": 2,
+          "top1": false,
+          "hit_at_3": true,
+          "found": true,
+          "mrr": 0.5,
+          "fresh_page_found": false,
+          "top_page": "KB-106",
+          "sources": [
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank",
+            "rerank"
+          ],
+          "cql_used": true,
+          "cql_note": ""
+        }
+      }
+    }
+  ],
+  "variants": {
+    "vector": {
+      "queries": 8,
+      "top1": 0.75,
+      "hit_at_3": 0.875,
+      "found": 0.875,
+      "mrr": 0.812,
+      "fresh_page_found": 0
+    },
+    "hybrid": {
+      "queries": 8,
+      "top1": 0.875,
+      "hit_at_3": 0.875,
+      "found": 1.0,
+      "mrr": 0.896,
+      "fresh_page_found": 1
+    },
+    "hybrid+rerank": {
+      "queries": 8,
+      "top1": 0.75,
+      "hit_at_3": 0.875,
+      "found": 1.0,
+      "mrr": 0.833,
+      "fresh_page_found": 1
+    }
+  }
+}

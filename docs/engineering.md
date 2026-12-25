@@ -102,9 +102,14 @@ enabled, `expected` and `actual`.
 The public loop auto-repairs only `locator-review` cases. Intercepted clicks,
 detached elements, data-readiness races, pagination or search races, network 5xx
 responses and shared-helper changes are suspended for human or agent review rather
-than guessed at. The private system covered more of these patterns with
-evidence-first analysis by a coding agent; the public repository documents the
-narrower boundary instead of claiming general repair coverage.
+than guessed at. The synthetic shop variants reproduce these modes: `slow` keeps
+a loading overlay over the pager (`interaction-review`), `dropped` loses the search
+request (`product-review`), `pagination` returns page-one rows on page two
+(`product-review`) and `error500` drops the page connection (`execution`). The
+bundled `flaky/` suite exercises each mode on the base version and its fault
+variant. The private system covered more of these patterns with evidence-first
+analysis by a coding agent; the public repository documents the narrower boundary
+instead of claiming general repair coverage.
 
 ## Reporting boundaries
 
@@ -114,10 +119,13 @@ optional screenshots or DOM outlines. `console.jsonl` keeps console levels and
 page-error markers; `network.jsonl` keeps HTTP status, method and resource type.
 Neither stores URLs, headers, bodies or console text. Failure entries keep the
 failed operation, label, error type, error category and, when capture is
-enabled, expected and actual values. The report does not include video, bilingual
-switching, `latest` or backup rotation, or cross-job report aggregation. Those
-capabilities existed in the private reporting system; the public design keeps the
-evidence needed to diagnose the supplied exercises and to keep artifacts small.
+enabled, expected and actual values. `agent-e2e aggregate` merges child run or
+maintenance folders into one offline count-only HTML/JSON/Markdown report; missing
+or unreadable children become `FAILURE`, mixed results become `UNSTABLE` and only
+all-success children become `SUCCESS`. The report does not include video,
+bilingual switching, `latest` or backup rotation, or a remote report service.
+Those capabilities existed in the private reporting system; the public design keeps
+the evidence needed to diagnose the supplied exercises and to keep artifacts small.
 
 ## Repair policy
 

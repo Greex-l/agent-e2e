@@ -15,6 +15,7 @@ from .report import save_json
 from .runner import DEMO, run_suite
 
 SCENARIOS = Path(__file__).with_name("scenarios")
+FLAKY = Path(__file__).with_name("flaky")
 
 
 @dataclass(frozen=True)

@@ -24,12 +24,22 @@ def parse_args(argv=None):
     explore.add_argument("url", help="Authorized HTTP(S) origin")
     explore.add_argument("--out", type=Path, default=Path("artifacts/explore"))
     explore.add_argument("--session", default="agent-e2e")
+    explore_agent = commands.add_parser(
+        "explore-agent", help="Run the offline exploration agent against a manifest"
+    )
+    explore_agent.add_argument("manifest", type=Path, help="Folder with manifest.json")
+    explore_agent.add_argument("--out", type=Path, default=Path("artifacts/explore-agent"))
+    explore_agent.add_argument(
+        "--portal", action="store_true", help="Start the synthetic loopback portal and sign in"
+    )
+    explore_agent.add_argument("--headed", action="store_true")
+    explore_agent.add_argument("--max-steps", type=int, default=30)
     author_cmd = commands.add_parser(
-        "author", help="Generate and validate one Python/YAML case from criteria"
+        "author", help="Generate and validate Python/YAML cases from criteria"
     )
     author_cmd.add_argument("criteria")
     fake_author = commands.add_parser(
-        "author-fake", help="Author one case from a local Markdown or JSON requirement"
+        "author-fake", help="Author cases from a local Markdown or JSON requirement"
     )
     fake_author.add_argument("requirement", type=Path)
     fake_author.add_argument("--key")
@@ -40,6 +50,11 @@ def parse_args(argv=None):
         cmd.add_argument("--out", type=Path, default=Path("cases"))
         cmd.add_argument("--db", type=Path)
         cmd.add_argument("--snapshot", type=Path)
+        cmd.add_argument(
+            "--cli-source",
+            type=Path,
+            help="Archive raw exploration artifacts under <dir>/cli_source/<KEY>/",
+        )
         cmd.add_argument("--model", default=None)
         cmd.add_argument("--verify", action="store_true", help="Run the generated case in Chromium")
         cmd.add_argument(
@@ -85,6 +100,28 @@ def parse_args(argv=None):
     search.add_argument("query")
     search.add_argument("--db", type=Path)
     search.add_argument("--limit", type=int, default=3, choices=range(1, 11))
+    hybrid_search = commands.add_parser(
+        "hybrid-search", help="Search the synthetic corpus with the hybrid demo route"
+    )
+    hybrid_search.add_argument("query")
+    hybrid_search.add_argument("--k", type=int, default=5, help="Result limit (1-10)")
+    hybrid_search.add_argument("--rerank", action="store_true", help="Enable local reranker")
+    hybrid_search.add_argument("--no-cql", action="store_true", help="Disable the live route")
+    hybrid_eval = commands.add_parser(
+        "hybrid-eval", help="Run the hybrid retrieval ablation and write a report"
+    )
+    hybrid_eval.add_argument("--out", type=Path, default=Path("artifacts/hybrid-eval"))
+    aggregate = commands.add_parser(
+        "aggregate", help="Merge run or maintenance reports into one offline report"
+    )
+    aggregate.add_argument("reports", nargs="*", type=Path, help="Run or maintenance folders")
+    aggregate.add_argument(
+        "--collect-root", type=Path, help="Parent folder with one report per child folder"
+    )
+    aggregate.add_argument("--out", type=Path, default=Path("artifacts/aggregate"))
+    aggregate.add_argument(
+        "--label", action="append", default=[], help="Display label per report, in order"
+    )
     maintain = commands.add_parser(
         "maintain", help="Shard tests, triage and verify bounded repairs"
     )
@@ -132,6 +169,10 @@ def parse_args(argv=None):
     )
     jenkins.add_argument("--baskets", type=int, default=9)
     args = parser.parse_args(argv)
+    if args.action == "explore-agent" and not 1 <= args.max_steps <= 200:
+        parser.error("--max-steps must be between 1 and 200")
+    if args.action == "hybrid-search" and not 1 <= args.k <= 10:
+        parser.error("--k must be between 1 and 10")
     if args.action == "jenkins" and args.use_model and not args.start:
         parser.error("--use-model requires --start")
     if args.action == "jenkins" and not 1 <= args.deadline <= 86400:
@@ -194,8 +235,48 @@ def main(argv=None) -> int:
             path = explore(args.url, args.out, args.session)
             print(f"Exploration transcript · {path}")
             return 0
+        if args.action == "explore-agent":
+            from .explore_agent import GoalModel, load_context, run_exploration
+            from .portal import portal, resolve_profile
+
+            manifest_dir = args.manifest.parent if args.manifest.is_file() else args.manifest
+            ctx = load_context(manifest_dir)
+            model = GoalModel(actions=8 if ctx.case_yaml_path else 4)
+            if args.portal:
+                hint = ctx.profile or resolve_profile(None, ctx.feature).name
+                with portal(hint) as site:
+                    state = run_exploration(
+                        manifest_dir,
+                        args.out,
+                        model=model,
+                        origin=site.origin,
+                        credentials=site.account,
+                        headless=not args.headed,
+                        max_steps=args.max_steps,
+                    )
+            else:
+                if ctx.origin is None:
+                    raise ValueError("Set origin in manifest.json or use --portal")
+                state = run_exploration(
+                    manifest_dir,
+                    args.out,
+                    model=model,
+                    headless=not args.headed,
+                    max_steps=args.max_steps,
+                )
+            result = {
+                "status": state.get("finish_reason"),
+                "login_ok": state.get("login_ok"),
+                "steps": state.get("step_count"),
+                "report": str(args.out / "report.md"),
+                "cli_source": str(args.out / "cli_source" / ctx.case_id / "cli_generated.md"),
+                "trace": str(args.out / "trace.jsonl"),
+            }
+            print(json.dumps(result, ensure_ascii=False))
+            return 0 if state.get("finish_reason") == "done" else 2
         if args.action in {"author", "author-fake"}:
-            from .author import author_with_verification
+            from .archive import CliSourceArchive
+            from .author import author_requirement, author_with_verification
             from .providers import OpenAICompatible
 
             client, model = OpenAICompatible.from_env("generation")
@@ -222,47 +303,119 @@ def main(argv=None) -> int:
                     )
 
                 verify = verify_case
-            py, yaml, evidence, verification, attempts = author_with_verification(
-                criteria,
-                args.out,
-                client,
-                model,
-                snapshot,
-                args.db,
-                requirement=requirement,
-                verify=verify,
-                retries=args.verify_retries if args.verify else 0,
-            )
+            retries = args.verify_retries if args.verify else 0
+            if requirement is not None:
+                results = author_requirement(
+                    requirement,
+                    args.out,
+                    client,
+                    model,
+                    snapshot,
+                    args.db,
+                    verify=verify,
+                    retries=retries,
+                )
+            else:
+                py, yaml, evidence, verification, attempts = author_with_verification(
+                    criteria,
+                    args.out,
+                    client,
+                    model,
+                    snapshot,
+                    args.db,
+                    verify=verify,
+                    retries=retries,
+                )
+                results = [
+                    {
+                        "step_index": None,
+                        "step": None,
+                        "python": py,
+                        "yaml": yaml,
+                        "sources": len(evidence),
+                        "generation_attempts": attempts,
+                        "verification": verification,
+                        "verified": bool(verification and verification["ok"]),
+                    }
+                ]
+            if args.cli_source:
+                key = requirement.key if requirement is not None else None
+                if key is None:
+                    from .evidence import load_plan
+
+                    key = load_plan(results[0]["yaml"])["id"]
+                archive = CliSourceArchive(args.cli_source, key)
+                if snapshot:
+                    archive.append_artifact("exploration.json", snapshot, source=args.snapshot.name)
+                else:
+                    archive.append_note("Authoring run recorded no exploration snapshot.")
             writeback = getattr(args, "writeback", None)
             if requirement is not None and writeback:
                 from .requirements import LocalRequirementStatus
 
-                if verification is None:
-                    status = "authored"
-                elif verification["ok"]:
-                    status = "automated"
-                else:
-                    status = "failed"
-                LocalRequirementStatus(writeback).record(
-                    requirement,
-                    status,
-                    case_python=str(py),
-                    case_yaml=str(yaml),
-                    generation_attempts=attempts,
-                    verified=bool(verification and verification["ok"]),
+                has_verification = any(r["verification"] is not None for r in results)
+                verified_steps = [r["step"] for r in results if r["verified"] and r["step"]]
+                manual_steps = (
+                    [r["step"] for r in results if not r["verified"] and r["step"]]
+                    if requirement.test_steps
+                    else []
                 )
+                if not has_verification:
+                    status = "authored"
+                    if requirement.test_steps:
+                        manual_steps = list(requirement.test_steps)
+                elif requirement.test_steps:
+                    if all(r["verified"] for r in results):
+                        status = "automated"
+                    elif any(r["verified"] for r in results):
+                        status = "partial"
+                    else:
+                        status = "failed"
+                else:
+                    status = "automated" if results[0]["verified"] else "failed"
+                details = {
+                    "cases": [
+                        {
+                            "python": str(r["python"]),
+                            "yaml": str(r["yaml"]),
+                            "step_index": r["step_index"],
+                            "verified": r["verified"],
+                        }
+                        for r in results
+                    ],
+                    "generation_attempts": sum(r["generation_attempts"] for r in results),
+                    "verified": has_verification and all(r["verified"] for r in results),
+                    "automated_steps": verified_steps,
+                    "manual_steps": manual_steps,
+                }
+                if len(results) == 1:
+                    details["case_python"] = str(results[0]["python"])
+                    details["case_yaml"] = str(results[0]["yaml"])
+                LocalRequirementStatus(writeback).record(requirement, status, **details)
+            verified_run = any(r["verification"] is not None for r in results)
+            ok = all(r["verified"] for r in results) if verified_run else True
             result = {
-                "python": str(py),
-                "yaml": str(yaml),
-                "sources": len(evidence),
-                "generation_attempts": attempts,
+                "cases": [
+                    {
+                        "python": str(r["python"]),
+                        "yaml": str(r["yaml"]),
+                        "step_index": r["step_index"],
+                        "verified": r["verified"],
+                        "sources": r["sources"],
+                        "generation_attempts": r["generation_attempts"],
+                    }
+                    for r in results
+                ],
+                "sources": sum(r["sources"] for r in results),
+                "generation_attempts": sum(r["generation_attempts"] for r in results),
+                "ok": ok,
             }
-            if verification is not None:
-                result.update(verification)
-                print(json.dumps(result, ensure_ascii=False))
-                return 0 if result["ok"] else 1
+            if len(results) == 1:
+                result.update(python=str(results[0]["python"]), yaml=str(results[0]["yaml"]))
+                if results[0]["verification"] is not None:
+                    result.update(results[0]["verification"])
             print(json.dumps(result, ensure_ascii=False))
-            return 0
+            return 0 if ok else 1
         if args.action == "jenkins":
             from .jenkins import Jenkins
 
@@ -308,6 +461,43 @@ def main(argv=None) -> int:
                 )
             )
             return 0
+        if args.action == "hybrid-search":
+            from .hybrid import HybridIndex
+
+            results, meta = HybridIndex.build().search(
+                args.query, args.k, rerank=args.rerank, no_cql=args.no_cql
+            )
+            print(
+                json.dumps(
+                    {"query": args.query, "meta": meta, "results": results},
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            return 0
+        if args.action == "hybrid-eval":
+            from .hybrid import evaluate, write_eval
+
+            report = evaluate()
+            paths = write_eval(report, args.out)
+            print(f"Hybrid evaluation · {paths['markdown']}")
+            for name, row in report["variants"].items():
+                print(
+                    f"{name} · top1={row['top1']} hit@3={row['hit_at_3']} "
+                    f"mrr={row['mrr']} fresh={row['fresh_page_found']}"
+                )
+            return 0
+        if args.action == "aggregate":
+            from .aggregate import aggregate, collect_reports
+
+            reports = list(args.reports)
+            if args.collect_root:
+                reports.extend(collect_reports(args.collect_root))
+            if not reports:
+                raise ValueError("Provide report folders or --collect-root")
+            result = aggregate(reports, args.out, args.label)
+            print(f"Aggregate · {result['status']['build_result']} · {result['paths']['html']}")
+            return 0 if result["status"]["build_result"] == "SUCCESS" else 1
         if args.action == "maintain":
             from .maintenance import maintain
 
