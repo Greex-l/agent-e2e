@@ -1,6 +1,6 @@
 # Engineering notes
 
-[Quick start](../README.md) · [Architecture](architecture.md) · [简体中文](engineering.zh-CN.md)
+[Quick start](../README.md) · [Architecture](architecture.md) · [中文 README](../README.zh-CN.md)
 
 ## Where the agent stops
 

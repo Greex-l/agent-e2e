@@ -1,6 +1,6 @@
 # Exploration design
 
-[简体中文](exploration.zh-CN.md) · [Architecture](architecture.md) · [Quick start](../README.md)
+[Architecture](architecture.md) · [Conventions](architecture.md#conventions-and-provenance) · [Quick start](../README.md)
 
 This note describes the design of the private exploration subsystem that informed
 Agent E2E. It is a design reference, not a claim that the public repository ships

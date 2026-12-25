@@ -177,7 +177,7 @@ unchanged. Guard permits locator-only edits. The bench includes a changed-button
 control and a faulty-price control. A candidate that hides the expected price
 failure is rejected. `maintain` keeps every attempt, treats missing or skipped
 cases as blocked, checks custom cleanup evidence, and requires three clean waves
-by default. Product, environment and blocked cases are recorded as `suspended`;
+by default. Product, interaction, environment and blocked cases are recorded as `suspended`;
 verified locator patches still advance while suspended items prevent a verified
 verdict. The [failure taxonomy](docs/engineering.md#failure-taxonomy) lists what
 is classified and what is intentionally left for review.
@@ -254,20 +254,18 @@ and Jenkins. The repository is MIT licensed and includes
 
 ## Design notes and further reading
 
-| Topic | English | 中文 |
-| --- | --- | --- |
-| Architecture and capability mapping | [architecture](docs/architecture.md) | [架构说明](docs/architecture.zh-CN.md) |
-| Evidence, failure taxonomy and privacy | [engineering](docs/engineering.md) | [工程设计](docs/engineering.zh-CN.md) |
-| Exploration state machine design | [exploration](docs/exploration.md) | [探索设计](docs/exploration.zh-CN.md) |
-| Hybrid retrieval and ranking study | [retrieval](docs/retrieval.md) | [检索设计](docs/retrieval.zh-CN.md) |
-| Environment and data layer design | [environment](docs/environment.md) | [环境与数据层](docs/environment.zh-CN.md) |
-| Conventions and provenance | [conventions](docs/conventions.md) | [工程约定与溯源](docs/conventions.zh-CN.md) |
-| CI and unattended maintenance | [ci](docs/ci.md) | [CI 与无人值守](docs/ci.zh-CN.md) |
-| Shards, repair loop and Jenkins | [operations](docs/operations.md) | [运行手册](docs/operations.zh-CN.md) |
+| Topic | Document |
+| --- | --- |
+| Architecture, capability mapping, environment, conventions and CI design | [architecture](docs/architecture.md) |
+| Evidence, failure taxonomy and privacy | [engineering](docs/engineering.md) |
+| Exploration state machine design | [exploration](docs/exploration.md) |
+| Hybrid retrieval and ranking study | [retrieval](docs/retrieval.md) |
+| Shards, repair loop and Jenkins | [operations](docs/operations.md) · [中文](docs/operations.zh-CN.md) |
 
-The exploration, retrieval, environment, conventions and CI notes describe
-private designs without private URLs, data or measurements. Public measurements
-from a private deployment are intentionally not published.
+The exploration and retrieval notes describe private designs without private
+URLs, data or measurements. Public measurements from a private deployment are
+intentionally not published. Chinese documentation covers the README and
+operations guide; design notes are English-only.
 
 ## Development checks
 

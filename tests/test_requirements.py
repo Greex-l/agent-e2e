@@ -4,7 +4,6 @@ import pytest
 
 from agent_e2e.requirements import (
     FakeRequirementProvider,
-    LocalReportPublisher,
     LocalRequirementStatus,
     Requirement,
 )
@@ -49,8 +48,6 @@ def test_fake_json_requirement_selection_and_report(tmp_path):
     assert provider.get("B-01").test_steps == ("Step B",)
     with pytest.raises(ValueError, match="Specify"):
         provider.get()
-    path = LocalReportPublisher(tmp_path / "report.json").publish({"ok": True})
-    assert json.loads(path.read_text(encoding="utf-8")) == {"ok": True}
 
 
 def test_local_requirement_status_writeback(tmp_path):

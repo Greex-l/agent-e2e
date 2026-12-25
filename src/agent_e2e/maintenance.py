@@ -151,10 +151,6 @@ def check_edit(options, root, name, case, candidate, original, suite_root):
             case.file.write_text(original, encoding="utf-8")
 
 
-def verify_edit(options, root, name, case, candidate, original, suite_root):
-    return check_edit(options, root, name, case, candidate, original, suite_root)[0]
-
-
 def repair_case(options, root, case, label, packet, used):
     """Each worker sees the same frozen wave. Only the coordinator can promote a change."""
     results = []

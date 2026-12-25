@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 from agent_e2e.cli import main, parse_args
 from agent_e2e.guard import verdict
-from agent_e2e.maintenance import suggest, verify_edit
+from agent_e2e.maintenance import check_edit, suggest
 from agent_e2e.runner import DEMO
 from agent_e2e.shards import Case, _expects_fixture, inspect_group, partition, prepare
 from tools.local_model import propose
@@ -115,7 +115,8 @@ def test_proposal_and_guard(tmp_path):
     options = parse_args(["maintain", "--proposer", str(adapter)])
     candidate = suggest(options, packet, code, 1)
     assert (
-        verify_edit(options, tmp_path, "patch", case, candidate, code, tmp_path) == "guard-blocked"
+        check_edit(options, tmp_path, "patch", case, candidate, code, tmp_path)[0]
+        == "guard-blocked"
     )
     assert case.file.read_text(encoding="utf-8") == code
 

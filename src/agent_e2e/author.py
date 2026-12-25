@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 from .evidence import load_plan
-from .requirements import KnowledgeProvider, Requirement, RequirementProvider
+from .requirements import KnowledgeProvider, Requirement
 from .retrieval import library
 from .runner import failure_evidence
 
@@ -242,28 +242,3 @@ def author_with_verification(
         if not feedback:
             return py, yaml, evidence, verification, attempt
     return py, yaml, evidence, verification, attempt
-
-
-def author_from_requirement(
-    provider: RequirementProvider,
-    key: str | None,
-    output: Path,
-    client,
-    model: str,
-    snapshot: str = "",
-    db: Path | None = None,
-    *,
-    feedback: list[dict] | None = None,
-):
-    """Resolve a requirement through an injected provider, then author normally."""
-    requirement = provider.get(key)
-    return author(
-        requirement.acceptance_criteria,
-        output,
-        client,
-        model,
-        snapshot,
-        db,
-        requirement=requirement,
-        feedback=feedback,
-    )

@@ -1,6 +1,6 @@
 # Architecture
 
-[简体中文](architecture.zh-CN.md) · [Quick start](../README.md) · [Engineering](engineering.md) · [Exploration design](exploration.md) · [Retrieval design](retrieval.md)
+[Quick start](../README.md) · [Engineering](engineering.md) · [Exploration design](exploration.md) · [Retrieval design](retrieval.md)
 
 Agent E2E is a public, synthetic implementation of an Agent-driven E2E workflow.
 The layers have narrow responsibilities so a model can help with authoring and
@@ -63,7 +63,7 @@ accounts, providers, code or measurements.
 | Requirement to case archive and write-back | Reserved `CaseArchive` contract, local pair output and `LocalRequirementStatus` | Simplified / 公开版简化 | `author-fake --writeback` records authored/automated/failed status in a local JSON file and preserves requirement key/title/test steps in the plan. External tracker write-back stays private |
 | Interactive Portal exploration | `explorer.py` | Simplified / 公开版简化 | The public explorer performs bounded `open`, `snapshot` and `close` commands. The private exploration state machine is described in [exploration design](exploration.md) only |
 | Multiple feature authoring | `author.py` plus one case per output folder | Simplified / 公开版简化 | The public command authors one case per invocation |
-| Environment, profile, tenant and authentication isolation | Loopback shop and `--base-url` validation | Private environment / 私有环境不公开 | No enterprise profiles, login systems or credentials are shipped. See [environment design](environment.md) |
+| Environment, profile, tenant and authentication isolation | Loopback shop and `--base-url` validation | Private environment / 私有环境不公开 | No enterprise profiles, login systems or credentials are shipped. See [environment and data layer](#environment-and-data-layer) |
 | API data preparation and ownership | Reserved `DataFactory` contract and `api.seed_basket` | Simplified / 公开版简化 | The example owns a synthetic basket and verifies a 404 after deletion |
 | UI assertion and API setup separation | Scenario fixtures and browser assertions | Completely retained / 完整保留 | API responses cannot replace required UI checks |
 | Knowledge retrieval | `KnowledgeProvider`-shaped local index and optional embedding adapter | Simplified / 公开版简化 | The corpus is small and synthetic. Remote services are optional interfaces |
@@ -71,7 +71,7 @@ accounts, providers, code or measurements.
 | Locator repair guard and negative controls | `guard.py` and `bench.py` | Completely retained / 完整保留 | Business expected values remain outside the edit whitelist |
 | Flaky root-cause categories | Shard classification and blocked policy | Simplified / 公开版简化 | Locator, product, interaction, execution and fixture categories are synthetic examples |
 | Multi-worker suite execution | `shards.py` and LPT partitioning | Completely retained / 完整保留 | Workers run local browser processes and frozen suite copies |
-| Parent and child Jenkins jobs with aggregation | `jenkins.py` and count-only `Jenkinsfile` | Simplified / 公开版简化 | No private job names, agents or report services are included. See [CI design](ci.md) |
+| Parent and child Jenkins jobs with aggregation | `jenkins.py` and count-only `Jenkinsfile` | Simplified / 公开版简化 | No private job names, agents or report services are included. See [CI and unattended maintenance](#ci-and-unattended-maintenance) |
 | Hour-scale session resume | Maintenance checkpoint JSON | Simplified / 公开版简化 | The public checkpoint is local and finite. No daemon or cross-session resume is shipped |
 | Bilingual report, backups and enterprise publishing | Offline HTML plus reserved `ReportPublisher` contract | Simplified / 公开版简化 | No external report publisher or private storage is connected |
 
@@ -131,6 +131,82 @@ write-back, archived raw CLI source for provenance, multi-step exploration and
 multi-case authoring. Those capabilities stay private and are not implied by the
 public commands.
 
+## Environment and data layer
+
+The private enterprise layer is design-only in this repository: profiles,
+tenants, authentication and legacy framework archaeology are not shipped. The
+public substitute is a loopback shop with an explicit `--base-url` option and one
+owned basket fixture.
+
+- Profiles live with the main repository, API code in a separate checkout. In
+  `<env>/<feature>_jobN`, `_jobN` is a CI shard marker, not a local profile
+  switch. The profile variable is set before API modules are imported; one
+  process serves one profile, and parallel authors use separate named CLI
+  sessions.
+- API flows own setup and cleanup; UI assertions own observable outcomes. Create
+  synthetic data with a unique ID, register cleanup immediately, verify it, and
+  order API setup before browser login. Use environment-appropriate timeouts and
+  compute planned times in the device timezone. Feature notes can require
+  fault-tolerance branches that one exploration session may not see.
+- Legacy suites are inspected only for setup and teardown API calls; their UI
+  steps, Page Objects and UI Flow classes are not copied.
+- Private infrastructure wrapped HTTP requests with a default timeout, fell back
+  from a single token service to an identity-provider grant, and patched legacy
+  polling without editing the submodule. The public `seed_basket` fixture shows
+  the ownership and cleanup shape on loopback only.
+
+## Conventions and provenance
+
+Current requirement text and test steps are the sole authority; knowledge notes,
+feature notes and design documents are cited evidence and never override the
+requirement. In the private workflow each requirement step row mapped to one
+independent test method, original wording was preserved in YAML, the feature
+directory followed the requirement component, and status was written back only
+after a local pass.
+
+The public flow keeps requirement identity and optional test steps in the plan,
+validates their count against generated YAML steps, and records local
+`authored`/`automated`/`failed` status with `author-fake --writeback`. It uses one
+scenario per Python/YAML pair instead of one class with step methods.
+
+Raw CLI recordings were archived append-only in `cli_source/<CASE-SLUG>/`, never
+modified or imported, so a wrong case could be compared against the original
+recording to separate a translation error from a requirement misunderstanding.
+The public `explore` command writes `exploration.json` and closes its session;
+the author skill asks agents to keep transcripts in a separate archive and never
+import them from tests.
+
+Hand-written suites follow the architecture brakes in the previous section plus
+no Page Objects or UI Flow classes, no cross-feature imports, helper extraction
+only on a second real use, one allowed `<feature>_ui.py → api_setup.py` edge,
+aligned requirement-key/slug naming and soft assertions with explicit
+expected/actual for business checks. The private system also used class-level
+markers and diff-derived selection; those stay private.
+
+## CI and unattended maintenance
+
+The public repository keeps the maintenance core locally: `maintain` freezes the
+suite, partitions it, keeps every attempt, isolates candidates, suspends
+product/interaction/environment/blocked issues and requires a clean streak; the
+single-job Jenkinsfile runs prepare, index and maintain; `jenkins.py` validates a
+count-only summary and never turns contradictory evidence green.
+
+The private CI added a parent job that split features across bounded child jobs
+on pinned commit references, each with its own profile and shard marker, and
+aggregated child reports. Child jobs derived markers from the git diff
+(`AUTO_FROM_DIFF`) and shard markers (`<feature>_jobN`). Parallel authoring used
+one named CLI session per case and per-feature profile isolation; shared helper
+edits stayed serial.
+
+The unattended loop pulled failed and retry-then-passed cases from the full
+parent report, reproduced locally with zero reruns, fixed one case at a time
+with evidence before code, pushed only touched files to a maintenance branch,
+verified with reruns disabled, then required three consecutive full parent runs
+where every case passed on its first attempt. Non-script blockers were suspended
+and reported honestly. Hour-scale sessions had to block-poll within one turn,
+keep `progress.md` for context compaction, protect unrelated workspace changes
+and keep credentials out of commands, reports and model context.
+
 ## Extension points
 
 The public author flow accepts a `RequirementProvider` (`FakeRequirementProvider`
@@ -146,10 +222,7 @@ AST, YAML, browser and cleanup checks before any external publishing step.
 ## Further reading
 
 - [Engineering notes](engineering.md): evidence, failure policy, failure taxonomy and privacy.
-- [Environment and data layer](environment.md): profiles, API-owned data, timeouts, legacy archaeology and infrastructure hardening.
-- [Conventions and provenance](conventions.md): requirement mapping, `cli_source` archive, architecture brakes and parallel isolation.
-- [CI and unattended maintenance](ci.md): parent/child jobs, verify/full loop and hour-scale session constraints.
 - [Exploration design](exploration.md): the private exploration state machine and its public boundary.
 - [Retrieval design](retrieval.md): hybrid retrieval, ranking studies and the public index.
 - [Operations](operations.md): shards, repair loop, Jenkins and observed exercises.
-- [Chinese versions](architecture.zh-CN.md): architecture, engineering, environment, conventions, CI, exploration, retrieval and operations.
+- [Chinese README](../README.zh-CN.md) and [Chinese operations](operations.zh-CN.md).

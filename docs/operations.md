@@ -57,7 +57,7 @@ check. For the built-in offer, check the healthy baseline and the deliberately
 faulty $40 receipt. Only the $36 total assertion may fail on the negative control.
 Custom suites need independent negative controls of their own.
 
-Product, environment and blocked cases are recorded as `suspended`; verified locator
+Product, interaction, environment and blocked cases are recorded as `suspended`; verified locator
 patches still advance to the combined recheck, and any suspended item prevents a
 verified verdict. A later proposal round receives the previous candidate and its
 failure evidence.
@@ -162,8 +162,8 @@ The UI restores that basket and verifies both the subtotal and charge. A finaliz
 deletes only the owned key and confirms a GET returns 404. A 409 leaves the existing
 basket intact. For real services use a dedicated test tenant and a scoped fixture
 with expiration or a cleanup job for interrupted runs. The demo API works on loopback only.
-See [environment design](environment.md) for the private profile, timeout, fixture
-order and device-timezone conventions.
+See [environment and data layer](architecture.md#environment-and-data-layer) for
+the private profile, timeout, fixture order and device-timezone conventions.
 
 - `--workers` limits concurrent pytest processes to 1–16. `--shards` selects 1–512
   groups, bounded by case count. Each process has its own Chromium and each case
@@ -190,7 +190,7 @@ parameters and the daily `H H * * *` timer. The job prevents overlap, times out 
 and keeps 14 builds. It uses **one Jenkins node** with local parallel browser processes.
 The [stage driver](../tools/ci.py) uses fixed commands on Windows and Unix. The private
 parent/child topology, verify-then-full loop and hour-scale session constraints are
-described in [CI and unattended maintenance](ci.md).
+described in [CI and unattended maintenance](architecture.md#ci-and-unattended-maintenance).
 
 `PREPARE=true` creates a venv and installs the package and Chromium. With `PREPARE=false`
 provide the current checkout installed in the node interpreter and a working browser.

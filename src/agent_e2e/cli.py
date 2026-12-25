@@ -28,40 +28,27 @@ def parse_args(argv=None):
         "author", help="Generate and validate one Python/YAML case from criteria"
     )
     author_cmd.add_argument("criteria")
-    author_cmd.add_argument("--out", type=Path, default=Path("cases"))
-    author_cmd.add_argument("--db", type=Path)
-    author_cmd.add_argument("--snapshot", type=Path)
-    author_cmd.add_argument("--model", default=None)
-    author_cmd.add_argument(
-        "--verify", action="store_true", help="Run the generated case in Chromium"
-    )
-    author_cmd.add_argument(
-        "--verify-retries",
-        type=int,
-        default=1,
-        help="Bounded rewrite attempts after a verification failure (0-2)",
-    )
-    author_cmd.add_argument("--variant", choices=VARIANTS, default="base")
     fake_author = commands.add_parser(
         "author-fake", help="Author one case from a local Markdown or JSON requirement"
     )
     fake_author.add_argument("requirement", type=Path)
     fake_author.add_argument("--key")
-    fake_author.add_argument("--out", type=Path, default=Path("cases"))
-    fake_author.add_argument("--db", type=Path)
-    fake_author.add_argument("--snapshot", type=Path)
-    fake_author.add_argument("--model", default=None)
-    fake_author.add_argument("--verify", action="store_true")
-    fake_author.add_argument(
-        "--verify-retries",
-        type=int,
-        default=1,
-        help="Bounded rewrite attempts after a verification failure (0-2)",
-    )
     fake_author.add_argument(
         "--writeback", type=Path, help="Record local requirement status JSON here"
     )
-    fake_author.add_argument("--variant", choices=VARIANTS, default="base")
+    for cmd in (author_cmd, fake_author):
+        cmd.add_argument("--out", type=Path, default=Path("cases"))
+        cmd.add_argument("--db", type=Path)
+        cmd.add_argument("--snapshot", type=Path)
+        cmd.add_argument("--model", default=None)
+        cmd.add_argument("--verify", action="store_true", help="Run the generated case in Chromium")
+        cmd.add_argument(
+            "--verify-retries",
+            type=int,
+            default=1,
+            help="Bounded rewrite attempts after a verification failure (0-2)",
+        )
+        cmd.add_argument("--variant", choices=VARIANTS, default="base")
     seed = commands.add_parser("seed", help="Copy the original test and plan into a new folder")
     seed.add_argument("folder", type=Path)
     run = commands.add_parser("run", help="Run tests and build a portable evidence report")

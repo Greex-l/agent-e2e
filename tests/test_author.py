@@ -2,12 +2,7 @@ import json
 
 import pytest
 
-from agent_e2e.author import (
-    author,
-    author_from_requirement,
-    author_with_verification,
-    validate_case,
-)
+from agent_e2e.author import author, author_with_verification, validate_case
 from agent_e2e.requirements import Requirement
 
 GOOD = {
@@ -120,7 +115,7 @@ def test_author_requires_ordered_yaml_steps_and_rejects_page_objects():
         validate_case(page_object)
 
 
-def test_author_from_requirement_keeps_key_and_title(tmp_path):
+def test_author_keeps_requirement_identity_and_steps(tmp_path):
     requirement = Requirement(
         "PRINT-04",
         "Check the print total",
@@ -130,11 +125,6 @@ def test_author_from_requirement_keeps_key_and_title(tmp_path):
         ("Open and check",),
     )
 
-    class Provider:
-        def get(self, key=None):
-            assert key is None
-            return requirement
-
     class Client:
         def chat(self, messages, model):
             payload = messages[1]["content"]
@@ -142,7 +132,13 @@ def test_author_from_requirement_keeps_key_and_title(tmp_path):
             assert "test_steps" in payload
             return json.dumps(GOOD)
 
-    py, yaml, _ = author_from_requirement(Provider(), None, tmp_path, Client(), "demo")
+    py, yaml, _ = author(
+        requirement.acceptance_criteria,
+        tmp_path,
+        Client(),
+        "demo",
+        requirement=requirement,
+    )
     assert py.is_file() and yaml.is_file()
     saved = yaml.read_text(encoding="utf-8")
     assert "requirement:" in saved and "test_steps:" in saved and "catalog" in saved
@@ -152,20 +148,27 @@ def test_author_from_requirement_keeps_key_and_title(tmp_path):
             return json.dumps({**GOOD, "title": "Rewritten title"})
 
     with pytest.raises(ValueError, match="requirement"):
-        author_from_requirement(Provider(), None, tmp_path / "other", WrongClient(), "demo")
+        author(
+            requirement.acceptance_criteria,
+            tmp_path / "other",
+            WrongClient(),
+            "demo",
+            requirement=requirement,
+        )
 
-    class StepMismatchProvider:
-        def get(self, key=None):
-            return Requirement(
-                "PRINT-04",
-                "Check the print total",
-                "discount total",
-                test_steps=("One", "Two"),
-            )
-
+    mismatch = Requirement(
+        "PRINT-04",
+        "Check the print total",
+        "discount total",
+        test_steps=("One", "Two"),
+    )
     with pytest.raises(ValueError, match="test steps"):
-        author_from_requirement(
-            StepMismatchProvider(), None, tmp_path / "mismatch", Client(), "demo"
+        author(
+            mismatch.acceptance_criteria,
+            tmp_path / "mismatch",
+            Client(),
+            "demo",
+            requirement=mismatch,
         )
 
 

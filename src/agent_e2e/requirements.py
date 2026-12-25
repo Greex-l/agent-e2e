@@ -179,35 +179,6 @@ class FakeRequirementProvider:
         raise KeyError(f"Unknown fake requirement: {key}")
 
 
-class FilesystemCaseArchive:
-    """Reserve a local folder while keeping generated files in the checkout."""
-
-    def __init__(self, root: str | Path):
-        self.root = Path(root)
-
-    def reserve(self, requirement: Requirement) -> Path:
-        slug = re.sub(r"[^a-z0-9]+", "_", requirement.title.lower()).strip("_")
-        destination = self.root / (slug or requirement.key.lower())
-        if destination.exists():
-            raise ValueError(f"Case archive destination already exists: {destination}")
-        destination.mkdir(parents=True)
-        return destination
-
-
-class LocalReportPublisher:
-    """Small report sink useful for fake integrations and unit tests."""
-
-    def __init__(self, path: str | Path):
-        self.path = Path(path)
-
-    def publish(self, payload: dict[str, Any]) -> Path:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
-        return self.path
-
-
 class LocalRequirementStatus:
     """Record local requirement status without contacting an external tracker."""
 

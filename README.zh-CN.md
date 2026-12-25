@@ -1,6 +1,6 @@
 # Agent E2E
 
-[English](README.md) · [架构说明](docs/architecture.zh-CN.md) · [工程设计](docs/engineering.zh-CN.md) · [探索设计](docs/exploration.zh-CN.md) · [检索设计](docs/retrieval.zh-CN.md) · [运行手册](docs/operations.zh-CN.md)
+[English](README.md) · [架构说明](docs/architecture.md) · [工程设计](docs/engineering.md) · [探索设计](docs/exploration.md) · [检索设计](docs/retrieval.md) · [运行手册](docs/operations.zh-CN.md)
 
 Skills：[编写 Skill](.agents/skills/author-e2e/SKILL.md) · [修复 Skill](.agents/skills/repair-e2e/SKILL.md) · [维护 Skill](.agents/skills/maintain-e2e/SKILL.md) · [贡献指南](CONTRIBUTING.md)
 
@@ -12,7 +12,7 @@ Agent E2E 将验收标准和浏览器探索结果转成成对的 Python 与 YAML
 才报告成功。
 
 仓库使用合成版画商店和本机 loopback 服务，因此不需要账号、远程测试系统或模型 Key
-就能重现完整流程。公开版是更大型企业系统的有意抽象。[架构说明](docs/architecture.zh-CN.md)
+就能重现完整流程。公开版是更大型企业系统的有意抽象。[架构说明](docs/architecture.md)
 列出了保留、简化、只提供接口以及不公开的能力。
 
 ## 三个闭环与两条保证
@@ -117,7 +117,7 @@ agent-e2e explore http://127.0.0.1:4173 --session offer --out artifacts/explore
 ```
 
 explore 会创建独立 session，打开 origin，执行 snapshot，关闭 session 并保存
-`exploration.json`。浏览器状态不会复制进测试。[探索设计](docs/exploration.zh-CN.md)
+`exploration.json`。浏览器状态不会复制进测试。[探索设计](docs/exploration.md)
 描述了该有界会话背后的私有状态机（恒定上下文预算、页面摘要压缩、行动熔断和完成门）。
 
 设置 `AE_GENERATION_URL`、`AE_GENERATION_MODEL` 和仅存在于环境中的 Key 后，可以生成并
@@ -142,7 +142,7 @@ agent-e2e author-fake examples/fake-requirement.md --out cases --verify \
 
 带 `--verify` 时，失败运行会整理成有界失败证据并回传给模型重写；`--verify-retries`
 默认为 1，最多 2 次。需求系统读写与回写、原始 CLI 源码归档和多用例编写保持私有，详见
-[生成链路边界](docs/architecture.zh-CN.md#生成链路边界)。
+[生成链路边界](docs/architecture.md#generation-boundaries)。
 
 ## 执行、诊断、修复和维护
 
@@ -159,8 +159,8 @@ agent-e2e maintain --variant intermittent --db .agent-e2e/knowledge.npz
 seed 只用于创建临时副本，原始 demo 用例保持不变。guard 只允许定位器范围内的修改。
 bench 同时包含按钮改名对照和错误价格对照。隐藏预期价格失败的候选会被拒绝。
 maintain 保留每次尝试，把缺失或跳过的用例标为 blocked，检查自定义清理证据，并默认
-要求连续三轮全量通过。产品、环境和 blocked 用例会记为 `suspended`；已验证的定位器
-补丁仍会推进，但挂起项会阻止给出通过结论。[失败分类](docs/engineering.zh-CN.md#失败分类)
+要求连续三轮全量通过。产品、交互、环境和 blocked 用例会记为 `suspended`；已验证的定位器
+补丁仍会推进，但挂起项会阻止给出通过结论。[失败分类](docs/engineering.md#failure-taxonomy)
 列出了公开版会分类哪些失败，以及哪些有意留给人工或 Agent 复核。
 
 已授权的 Jenkins 连接可以读取已有构建，也可以在明确要求时启动构建，具体见[运行手册](docs/operations.zh-CN.md)。
@@ -206,7 +206,7 @@ pytest exits: [1]
 origin 默认关闭采集。实验应使用合成输入和本地 artifacts。每次尝试的 `console.jsonl`
 和 `network.jsonl` 只保留级别、状态码、方法和资源类型，不保存 URL、请求头、响应体或
 console 文本。公开版报告是单语离线 HTML 加 JSON，不包含视频、中英文切换、备份轮转或
-跨 job 聚合；详见[报告边界](docs/engineering.zh-CN.md#报告边界)。
+跨 job 聚合；详见[报告边界](docs/engineering.md#reporting-boundaries)。
 
 公开版将这些规则做成可执行约束。
 
@@ -219,26 +219,23 @@ console 文本。公开版报告是单语离线 HTML 加 JSON，不包含视频�
 - 产品问题、交互问题、环境问题、缺失、跳过和 cleanup unknown 都会阻止放行。
 - 内置演练中的定位器候选必须通过负向对照。
 
-架构层次和私有能力到公开抽象的映射见[架构说明](docs/architecture.zh-CN.md)。证据和隐私
-说明见[工程设计](docs/engineering.zh-CN.md)，混合检索背景见[检索设计](docs/retrieval.zh-CN.md)，
+架构层次和私有能力到公开抽象的映射见[架构说明](docs/architecture.md)。证据和隐私
+说明见[工程设计](docs/engineering.md)，混合检索背景见[检索设计](docs/retrieval.md)，
 并行运行和 Jenkins 说明见[运行手册](docs/operations.zh-CN.md)。仓库使用 MIT License，
 并附有[安全指引](SECURITY.md)和[贡献指南](CONTRIBUTING.md)。
 
 ## 设计说明与延伸阅读
 
-| 主题 | 中文 | English |
-| --- | --- | --- |
-| 架构与能力映射 | [架构说明](docs/architecture.zh-CN.md) | [architecture](docs/architecture.md) |
-| 证据、失败分类与隐私 | [工程设计](docs/engineering.zh-CN.md) | [engineering](docs/engineering.md) |
-| 探索状态机设计 | [探索设计](docs/exploration.zh-CN.md) | [exploration](docs/exploration.md) |
-| 混合检索与排序研究 | [检索设计](docs/retrieval.zh-CN.md) | [retrieval](docs/retrieval.md) |
-| 环境与数据层设计 | [环境与数据层](docs/environment.zh-CN.md) | [environment](docs/environment.md) |
-| 工程约定与溯源 | [工程约定与溯源](docs/conventions.zh-CN.md) | [conventions](docs/conventions.md) |
-| CI 与无人值守维护 | [CI 与无人值守](docs/ci.zh-CN.md) | [ci](docs/ci.md) |
-| 分片、修复循环与 Jenkins | [运行手册](docs/operations.zh-CN.md) | [operations](docs/operations.md) |
+| 主题 | 文档 |
+| --- | --- |
+| 架构、能力映射、环境/约定/CI 私有设计 | [architecture](docs/architecture.md) |
+| 证据、失败分类与隐私 | [engineering](docs/engineering.md) |
+| 探索状态机设计 | [exploration](docs/exploration.md) |
+| 混合检索与排序研究 | [retrieval](docs/retrieval.md) |
+| 分片、修复循环与 Jenkins | [运行手册](docs/operations.zh-CN.md) · [English](docs/operations.md) |
 
-探索、检索、环境、约定和 CI 说明描述私有设计，不包含私有 URL、数据或效果指标。私有
-部署的公开效果指标有意不发布。
+探索和检索说明描述私有设计，不包含私有 URL、数据或效果指标。私有部署的公开效果指标
+有意不发布。中文文档覆盖 README 和运行手册，设计说明为英文。
 
 ## 开发检查
 

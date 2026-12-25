@@ -1,6 +1,6 @@
 # 无人值守运行手册
 
-[English](operations.md) · [安装](../README.zh-CN.md#快速开始) · [架构说明](architecture.zh-CN.md) · [批量维护 Skill](../.agents/skills/maintain-e2e/SKILL.md)
+[English](operations.md) · [安装](../README.zh-CN.md#快速开始) · [架构说明](architecture.md) · [批量维护 Skill](../.agents/skills/maintain-e2e/SKILL.md)
 
 ## 一次回归是怎样完成的
 
@@ -55,7 +55,7 @@ agent-e2e maintain --variant intermittent --workers 5 --shards 10 --baskets 100 
 内置单件用例还要求原始版本能通过，错误版本只能在总价处出现预期 $36、实际 $40 的失败。
 接入其他系统时，需要自行提供相应的已知缺陷版本做反向验证。
 
-产品问题、环境故障和 blocked 用例会记为 `suspended`。已验证的定位器补丁仍会进入下一轮
+产品问题、交互问题、环境故障和 blocked 用例会记为 `suspended`。已验证的定位器补丁仍会进入下一轮
 组合复验，但只要存在挂起项就不会给出通过结论；只剩挂起项时停止并如实报告。后续提案
 轮次会收到上一次候选代码及其失败证据。
 
@@ -74,7 +74,7 @@ agent-e2e maintain --variant intermittent --workers 5 --shards 10 --baskets 100 
 
 ## 检索与引用
 
-更完整的私有混合检索设计、排序取舍和公开索引边界见[检索设计](retrieval.zh-CN.md)。
+更完整的私有混合检索设计、排序取舍和公开索引边界见[检索设计](retrieval.md)。
 
 `agent-e2e index notes --output .agent-e2e/team.npz` 会读取指定目录的 Markdown。
 之后在 `search` 和 `maintain` 上加 `--db .agent-e2e/team.npz`。修改知识库后重新建索引。
@@ -142,7 +142,7 @@ agent-e2e maintain --db .agent-e2e/knowledge.npz --proposer tools/openai_model.p
 [造数示例](../src/agent_e2e/api.py) 在发请求前生成唯一资源 ID，PUT 创建购物篮，由浏览器恢复并断言实付金额。
 即使用例失败，清理逻辑也只删除本次创建的资源，再 GET 验证 404。创建冲突返回 409 时保留已有数据。
 演示接口仅限本机。实际服务还要考虑进程被强制终止时的资源过期或定期回收。
-私有的 profile、超时、fixture 顺序和设备时区约定见[环境与数据层](environment.zh-CN.md)。
+私有的 profile、超时、fixture 顺序和设备时区约定见[架构说明](architecture.md#environment-and-data-layer)。
 
 | 参数 | 行为 |
 | --- | --- |
@@ -168,7 +168,7 @@ fixture 参数时，必须核对 setup 与 cleanup 信号；否则 cleanup 为 `
 创建从可信源码仓库读取 [Jenkinsfile](../Jenkinsfile) 的 Pipeline，准备 Python 3.11+ 节点，
 Linux 需预装 Chromium 系统依赖。首次执行后注册参数和每日 `H H * * *` 计划。
 任务禁止重叠运行，90 分钟超时，保留最近 14 次构建。当前为**单 Jenkins 节点、多进程浏览器并行**。
-私有父子 job 拓扑、verify→全量循环和小时级会话约束见 [CI 与无人值守](ci.zh-CN.md)。
+私有父子 job 拓扑、verify→全量循环和小时级会话约束见[架构说明](architecture.md#ci-and-unattended-maintenance)。
 
 [阶段执行脚本](../tools/ci.py) 支持 Windows 和 Unix。默认 `PREPARE=true` 建立虚拟环境并安装项目与 Chromium。
 已配置好当前项目、浏览器和推理库的节点可选 `PREPARE=false`，使用 `MODEL_PROVIDER=local` 或

@@ -1,6 +1,6 @@
 # Retrieval design
 
-[简体中文](retrieval.zh-CN.md) · [Architecture](architecture.md) · [Operations](operations.md)
+[Architecture](architecture.md) · [Conventions](architecture.md#conventions-and-provenance) · [Operations](operations.md)
 
 This note describes the private knowledge-retrieval design behind Agent E2E and
 the smaller public implementation. It publishes design choices, not private
