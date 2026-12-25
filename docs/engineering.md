@@ -28,7 +28,9 @@ flowchart LR
 Store a single scenario in each Python module, next to a same-stem YAML plan.
 Give every scenario a distinct `id` and `title` and at least one step. Each step
 needs a unique, short `id` and nonempty `text`. IDs can use ASCII letters, digits,
-underscores and hyphens. Keep step order stable. Use synthetic descriptions.
+underscores and hyphens. Keep step order stable. Use synthetic descriptions. An
+optional `owner` field is carried into run/maintenance reports and enables the
+owner filter; it is not used for routing or authorization.
 
 For example, the [quantity case](../src/agent_e2e/demo/test_quantity.py) adds
 two prints. The agent can calculate the expected price from the requirement
@@ -113,19 +115,27 @@ instead of claiming general repair coverage.
 
 ## Reporting boundaries
 
-The public report is a single-language offline HTML page plus `run.json`,
-`summary.md`, per-attempt `events.jsonl`, `console.jsonl`, `network.jsonl` and
-optional screenshots or DOM outlines. `console.jsonl` keeps console levels and
-page-error markers; `network.jsonl` keeps HTTP status, method and resource type.
-Neither stores URLs, headers, bodies or console text. Failure entries keep the
-failed operation, label, error type, error category and, when capture is
-enabled, expected and actual values. `agent-e2e aggregate` merges child run or
-maintenance folders into one offline count-only HTML/JSON/Markdown report; missing
-or unreadable children become `FAILURE`, mixed results become `UNSTABLE` and only
-all-success children become `SUCCESS`. The report does not include video,
-bilingual switching, `latest` or backup rotation, or a remote report service.
-Those capabilities existed in the private reporting system; the public design keeps
-the evidence needed to diagnose the supplied exercises and to keep artifacts small.
+The public run report is offline HTML plus `run.json`, `summary.md`,
+`execution.md`, per-attempt `events.jsonl`, `console.jsonl`, `network.jsonl` and
+optional screenshots or DOM outlines. `execution.md` lists plan steps, recorded
+operations, expected/actual values and evidence paths for each attempt. The HTML
+has an EN/中文 toggle, an owner filter, an attempts/retries table with pagination
+and a case picker; maintenance reports add owner filtering, case-row pagination and
+attempt history. `run`, `bench` and `maintain` update `<out>/latest/` with a small
+redirect and `pointer.json`, and `--keep` rotates older timestamped report folders
+of the same kind.
+
+`console.jsonl` keeps console levels and page-error markers; `network.jsonl` keeps
+HTTP status, method and resource type. Neither stores URLs, headers, bodies or
+console text. Failure entries keep the failed operation, label, error type, error
+category and, when capture is enabled, expected and actual values.
+`agent-e2e aggregate` merges child run or maintenance folders into one offline
+count-only HTML/JSON/Markdown report; missing or unreadable children become
+`FAILURE`, mixed results become `UNSTABLE` and only all-success children become
+`SUCCESS`. The public report does not include video, a remote report service or a
+private publisher. Those capabilities existed in the private reporting system; the
+public design keeps the evidence needed to diagnose the supplied exercises and to
+keep artifacts small.
 
 ## Repair policy
 

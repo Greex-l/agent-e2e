@@ -6,7 +6,7 @@
     {
       "folder": "attempt-01",
       "exit": 1,
-      "seconds": 8.74,
+      "seconds": 8.54,
       "cases": [
         {
           "seq": 1,
@@ -20,7 +20,7 @@
               "label": "Open page",
               "source": "test_offer.py:7",
               "status": "passed",
-              "ms": 36,
+              "ms": 37,
               "after": "case-001/op-001-after.png",
               "after_dom": "case-001/op-001-after.json"
             },
@@ -33,7 +33,7 @@
               "status": "passed",
               "before": "case-001/op-002-before.png",
               "before_dom": "case-001/op-002-before.json",
-              "ms": 37,
+              "ms": 38,
               "after": "case-001/op-002-after.png",
               "after_dom": "case-001/op-002-after.json"
             },
@@ -46,7 +46,7 @@
               "status": "passed",
               "before": "case-001/op-003-before.png",
               "before_dom": "case-001/op-003-before.json",
-              "ms": 13,
+              "ms": 12,
               "after": "case-001/op-003-after.png",
               "after_dom": "case-001/op-003-after.json"
             },
@@ -59,7 +59,7 @@
               "status": "passed",
               "before": "case-001/op-004-before.png",
               "before_dom": "case-001/op-004-before.json",
-              "ms": 32,
+              "ms": 34,
               "after": "case-001/op-004-after.png",
               "after_dom": "case-001/op-004-after.json"
             },
@@ -71,7 +71,7 @@
               "source": "test_offer.py:13",
               "status": "passed",
               "expected": "10% discount applied",
-              "ms": 11,
+              "ms": 10,
               "actual": "10% discount applied",
               "highlight": [
                 57.719,
@@ -109,7 +109,7 @@
               "source": "test_offer.py:15",
               "status": "passed",
               "expected": "$4.00",
-              "ms": 9,
+              "ms": 10,
               "actual": "$4.00",
               "highlight": [
                 91.748,
@@ -130,7 +130,7 @@
               "expected": "$36.00",
               "error": "AssertionError",
               "error_category": "assertion",
-              "ms": 1813,
+              "ms": 1811,
               "actual": "$40.00",
               "highlight": [
                 89.816,
@@ -166,6 +166,7 @@
           "plan": {
             "id": "PRINT-01",
             "title": "Apply a studio discount",
+            "owner": "studio",
             "steps": [
               {
                 "id": "choose",
@@ -192,6 +193,7 @@
       "test": "test_offer.py::test_studio_discount",
       "case": "PRINT-01",
       "title": "Apply a studio discount",
+      "owner": "studio",
       "history": [
         "failed"
       ],

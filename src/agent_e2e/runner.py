@@ -40,6 +40,7 @@ def summarize(attempts: list[dict]) -> dict:
                     "test": record["test"],
                     "case": plan.get("id", "—"),
                     "title": plan.get("title", record["test"]),
+                    "owner": plan.get("owner", ""),
                     "history": ["missing"] * len(attempts),
                     "failures": [],
                 }

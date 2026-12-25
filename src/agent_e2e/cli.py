@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 from .app import VARIANTS, storefront
 from .bench import ORDER, benchmark
 from .guard import compare
+from .report import publish_latest
 from .runner import directory, run_suite
 
 
@@ -89,6 +90,12 @@ def parse_args(argv=None):
     bench.add_argument("--candidate", type=Path, help="Your repaired copy of test_offer.py")
     for cmd in [run, bench]:
         cmd.add_argument("--out", type=Path, default=Path("artifacts"), help="Parent directory")
+        cmd.add_argument(
+            "--keep",
+            type=int,
+            default=5,
+            help="Keep the newest N reports and update <out>/latest (1-100)",
+        )
     triage = commands.add_parser("triage", help="Print a JSON review queue from a run")
     triage.add_argument("run", type=Path, help="Run or maintenance directory or its JSON file")
     index = commands.add_parser("index", help="Build a local Markdown knowledge index")
@@ -133,6 +140,12 @@ def parse_args(argv=None):
     )
     maintain.add_argument("--out", type=Path, default=Path("artifacts"))
     maintain.add_argument(
+        "--keep",
+        type=int,
+        default=5,
+        help="Keep the newest N reports and update <out>/latest (1-100)",
+    )
+    maintain.add_argument(
         "--workers", type=int, default=3, help="Concurrent browser processes (1-16)"
     )
     maintain.add_argument(
@@ -171,6 +184,8 @@ def parse_args(argv=None):
     args = parser.parse_args(argv)
     if args.action == "explore-agent" and not 1 <= args.max_steps <= 200:
         parser.error("--max-steps must be between 1 and 200")
+    if args.action in {"run", "bench", "maintain"} and not 1 <= args.keep <= 100:
+        parser.error("--keep must be between 1 and 100")
     if args.action == "hybrid-search" and not 1 <= args.k <= 10:
         parser.error("--k must be between 1 and 10")
     if args.action == "jenkins" and args.use_model and not args.start:
@@ -501,7 +516,10 @@ def main(argv=None) -> int:
         if args.action == "maintain":
             from .maintenance import maintain
 
-            return maintain(directory(args.out, "maintenance"), args)
+            root = directory(args.out, "maintenance")
+            code = maintain(root, args)
+            publish_latest(root, "maintenance", args.keep)
+            return code
         if args.action == "serve":
             with storefront(args.variant, args.port) as url:
                 print(f"Fieldwork · {args.variant} · {url} (Ctrl+C to stop)", flush=True)
@@ -517,7 +535,10 @@ def main(argv=None) -> int:
             print(json.dumps(result))
             return 0 if result["allowed"] else 1
         if args.action == "bench":
-            return 0 if benchmark(directory(args.out, "bench"), args.candidate) else 1
+            root = directory(args.out, "bench")
+            ok = benchmark(root, args.candidate)
+            publish_latest(root, "bench", args.keep)
+            return 0 if ok else 1
         if args.action == "triage":
             path = args.run
             if path.is_dir():
@@ -563,6 +584,7 @@ def main(argv=None) -> int:
             headed=args.headed,
             timeout=args.timeout,
         )
+        publish_latest(out, "run", args.keep)
         print(f"\nReport · {out / 'index.html'}")
         return 0 if data["ok"] else 1
     except KeyboardInterrupt:

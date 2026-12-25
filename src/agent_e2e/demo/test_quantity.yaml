@@ -1,5 +1,6 @@
 id: PRINT-03
 title: Apply the offer to two prints
+owner: catalog
 steps:
   - id: choose
     text: Add Dune Light twice. The basket should contain two prints at $40.00 each.

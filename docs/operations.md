@@ -68,7 +68,11 @@ Open the printed `index.html`. Select a wave and filter for `unstable`. Follow
 the shard to its timeline, the brief to its sources and the patch to its scope
 check. For the built-in offer, check the healthy baseline and the deliberately
 faulty $40 receipt. Only the $36 total assertion may fail on the negative control.
-Custom suites need independent negative controls of their own.
+Custom suites need independent negative controls of their own. Run and maintenance
+reports switch between EN and 中文, filter by the optional YAML `owner` field, show
+attempts/retries with pagination, and link `execution.md`. `--keep` controls how many
+timestamped report folders stay under the output parent; `latest/` points to the
+newest one.
 
 Product, interaction, environment and blocked cases are recorded as `suspended`; verified locator
 patches still advance to the combined recheck, and any suspended item prevents a
@@ -81,9 +85,11 @@ failure evidence.
 | `wave-*/wave.json` | Case coverage, timing, exit problems and fixture counts |
 | `wave-*/shard-*/run.json` | Every attempt and operation |
 | `attempt-*/events.jsonl`, `console.jsonl`, `network.jsonl` | Operation records and sanitized browser signals |
+| `execution.md` | Human-readable plan steps, operations, expected/actual values and evidence paths |
 | `review-*/brief.json` | Failing action, plan, DOM outline and cited excerpts |
 | `review-*/candidate-*/change.diff` | Scoped candidate that passed its checks |
 | `--ci-summary ci-summary.json` | Counts, settings and verdict only |
+| `<out>/latest/` | Redirect and `pointer.json` to the newest report; `--keep N` rotates older `run-*`, `bench-*` and `maintenance-*` folders |
 
 `agent-e2e triage <folder>` accepts both kinds of run. Exit 0 requires verification,
 1 means review, 2 indicates an input or execution problem. A successful proposal

@@ -1,5 +1,6 @@
 id: PRINT-01
 title: Apply a studio discount
+owner: studio
 steps:
   - id: choose
     text: Add one Dune Light print to an empty basket.

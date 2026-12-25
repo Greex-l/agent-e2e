@@ -1,5 +1,6 @@
 id: PRINT-02
 title: Replace a valid code with an invalid one
+owner: checkout
 steps:
   - id: arrange
     text: Add one print and verify the price drops to $36.00 after applying PAPER10.

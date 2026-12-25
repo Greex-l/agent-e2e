@@ -24,6 +24,7 @@ class Case:
     key: str
     title: str
     feature: str
+    owner: str = ""
 
 
 def _fixture_parameters(node: ast.FunctionDef) -> set[str]:
@@ -141,7 +142,7 @@ def prepare(source: Path | None, dest: Path, baskets: int) -> list[Case]:
             raise ValueError(f"Duplicate case ID {case_id}")
         seen.add(case_id)
         area = plan.get("feature", test.parent.name if test.parent != dest else "checkout")
-        cases.append(Case(test, case_id, plan["title"], str(area)))
+        cases.append(Case(test, case_id, plan["title"], str(area), str(plan.get("owner", ""))))
     if not cases:
         raise ValueError("No paired test_*.py and YAML plans discovered")
     return cases
@@ -209,6 +210,7 @@ def inspect_group(
             "id": case.key,
             "title": case.title,
             "feature": case.feature,
+            "owner": case.owner,
             "status": status,
             "history": history,
             "reason": reason,

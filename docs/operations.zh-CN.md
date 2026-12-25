@@ -64,7 +64,9 @@ agent-e2e maintain --variant intermittent --workers 5 --shards 10 --baskets 100 
 打开命令打印的 `index.html`，选择第一轮，把筛选框切到 `unstable`。
 点击分片可看每次操作的时间线。右侧有诊断材料、补丁、单例复验和价格缺陷对照。
 内置单件用例还要求原始版本能通过，错误版本只能在总价处出现预期 $36、实际 $40 的失败。
-接入其他系统时，需要自行提供相应的已知缺陷版本做反向验证。
+接入其他系统时，需要自行提供相应的已知缺陷版本做反向验证。运行报告和维护报告支持
+EN/中文切换、按 YAML 可选 `owner` 字段筛选、带分页的尝试/重试视图，并链接
+`execution.md`。`--keep` 控制输出父目录下保留多少份时间戳报告，`latest/` 指向最新一份。
 
 产品问题、交互问题、环境故障和 blocked 用例会记为 `suspended`。已验证的定位器补丁仍会进入下一轮
 组合复验，但只要存在挂起项就不会给出通过结论；只剩挂起项时停止并如实报告。后续提案
@@ -76,9 +78,11 @@ agent-e2e maintain --variant intermittent --workers 5 --shards 10 --baskets 100 
 | `wave-*/wave.json` | 本轮每条用例的结果、造数清理和异常分片 |
 | `wave-*/shard-*/run.json` | 每次尝试、步骤和操作证据 |
 | `attempt-*/events.jsonl`、`console.jsonl`、`network.jsonl` | 操作记录和脱敏后的浏览器信号 |
+| `execution.md` | 计划步骤、操作、预期/实际值和证据路径的可读日志 |
 | `review-*/brief.json` | 失败动作、计划、DOM 摘要、知识库原文和出处 |
 | `review-*/candidate-*/change.diff` | 通过单例复验的候选改动 |
 | `--ci-summary ci-summary.json` | 用于 CI 的运行参数、计数和结论 |
+| `<out>/latest/` | 指向最新报告的跳转页和 `pointer.json`；`--keep N` 轮转旧的 `run-*`、`bench-*`、`maintenance-*` 目录 |
 
 `agent-e2e triage <报告目录>` 同时支持单次执行和整套维护。退出码 0 表示通过，1 表示待复核，2 表示配置或执行错误。
 每轮和每次修复决策都会保存进度。中断后重新执行，`--history` 只复用耗时，不沿用旧补丁和通过次数。

@@ -188,7 +188,14 @@ bench 同时包含按钮改名对照和错误价格对照。隐藏预期价格�
 maintain 保留每次尝试，把缺失或跳过的用例标为 blocked，检查自定义清理证据，并默认
 要求连续三轮全量通过。产品、交互、环境和 blocked 用例会记为 `suspended`；已验证的定位器
 补丁仍会推进，但挂起项会阻止给出通过结论。[失败分类](docs/engineering.md#failure-taxonomy)
-列出了公开版会分类哪些失败，以及哪些有意留给人工或 Agent 复核。内置 `flaky` 套件展示：
+列出了公开版会分类哪些失败，以及哪些有意留给人工或 Agent 复核。
+
+`run`、`bench` 和 `maintain` 默认保留最新 5 份报告目录（`--keep N`），把
+`<out>/latest/` 更新为小型跳转页和 `pointer.json`，并轮转同类型的旧时间戳目录。
+运行报告和维护报告是离线 HTML，支持 EN/中文切换、按 YAML 可选 `owner` 字段筛选、
+尝试/重试表和用例分页，并写出包含计划步骤、操作和证据路径的 `execution.md`。
+
+内置 `flaky` 套件展示：
 按钮改名得到 `locator-review`，加载遮罩（`slow`）得到 `interaction-review`，搜索丢失和
 分页漂移得到 `product-review`，页面不可用得到 `execution`。只有 `locator-review` 会
 自动修复，其余挂起并如实报告。
@@ -241,8 +248,8 @@ pytest exits: [1]
 
 ![维护报告，显示连续通过和维护队列](docs/maintenance.png)
 
-一小份经过脱敏的真实本地输出（报告 HTML/JSON/summary、失败截图和 DOM 摘要、维护复核、
-混合检索消融和探索交接）保存在 [examples/results](examples/results/README.md)。
+一小份经过脱敏的真实本地输出（报告 HTML/JSON/summary/执行日志、失败截图和 DOM 摘要、
+维护复核、混合检索消融和探索交接）保存在 [examples/results](examples/results/README.md)。
 
 ## 实测结果
 
@@ -251,7 +258,7 @@ pytest exits: [1]
 
 | 演练 | 结果 |
 | --- | --- |
-| `python -m pytest -q` | 114 个测试通过 |
+| `python -m pytest -q` | 119 个测试通过 |
 | `agent-e2e bench` | 5/5 对照全部匹配：基线通过、drift 失败、候选通过、drift 重跑 3 次通过、错误价格回归被捕获 |
 | 103 用例 base 维护（`--baskets 100 --workers 4 --shards 8 --streak 1 --probe 1 --rounds 0`） | 单波次 103/103 通过，50.64 s；创建并清理 100 个 basket，103 行 cleanup 全部验证 |
 | intermittent 维护（`--variant intermittent --baskets 1 --streak 2`） | 4 用例、3 波次、修复 1 个不稳定用例、60.55 s、verified |
@@ -266,9 +273,10 @@ pytest exits: [1]
 每个操作可以保存前后截图、DOM 摘要、源码位置、耗时和追加写入的事件记录。自定义
 origin 默认关闭采集。实验应使用合成输入和本地 artifacts。每次尝试的 `console.jsonl`
 和 `network.jsonl` 只保留级别、状态码、方法和资源类型，不保存 URL、请求头、响应体或
-console 文本。公开版报告是单语离线 HTML 加 JSON，另提供只含计数的 `aggregate` 命令和
-脱敏的 `Jenkinsfile.parallel` 示例；不包含视频、中英文切换、备份轮转或远端报告服务；
-详见[报告边界](docs/engineering.md#reporting-boundaries)。
+console 文本。公开版报告是离线 HTML 加 JSON/Markdown，支持 EN/中文切换、负责人筛选、
+尝试/重试与分页、`execution.md`，以及本地 `latest/` 跳转和 `--keep` 轮转。不包含视频、
+远端报告服务或私有发布器；`aggregate` 只合并计数。详见
+[报告边界](docs/engineering.md#reporting-boundaries)。
 
 公开版将这些规则做成可执行约束。
 

@@ -7,9 +7,12 @@
 :root{--ink:#162b32;--quiet:#5a6b75;--line:#dce2e4;--green:#11674e;--mint:#dcf4e9;--red:#a13724;--rust:#ffe6de}
 *{box-sizing:border-box}body{margin:0;color:var(--ink);background:#f4f6f6;font:14px/1.5 'Segoe UI',Arial,sans-serif}
 header,.flex,.stats,nav{display:flex;align-items:center;gap:12px}header,.spread{justify-content:space-between}
-header{background:#102830;color:white;padding:16px 4.3%}.brand{font-size:19px;font-weight:700;letter-spacing:-.5px}
+header{background:#102830;color:white;padding:16px 4.3%;flex-wrap:wrap}header .flex{flex-wrap:wrap;gap:10px 16px}
+.brand{font-size:19px;font-weight:700;letter-spacing:-.5px}
 .logo{font:bold 19px monospace;background:#9de3b5;color:#0d352b;padding:3px 7px;border-radius:7px}
-header a{color:#d4e4e7;text-decoration:none}header a:hover{text-decoration:underline}header .flex{gap:18px}
+header a{color:#d4e4e7;text-decoration:none}header a:hover{text-decoration:underline}
+.lang{padding:3px 9px;font-size:12px;background:transparent;color:#d4e4e7;border:1px solid #3c5960;border-radius:7px}
+.lang[aria-pressed=true]{background:#9de3b5;color:#0d352b;border-color:#9de3b5}
 main{width:91.4%;max-width:1540px;margin:26px auto 40px} h1,h2,h3,p{margin:0}
 h1{font-size:clamp(22px,2.2vw,34px);font-weight:650;letter-spacing:-1.1px}h2{font-size:18px;letter-spacing:-.45px}
 .sub,.source{color:var(--quiet)}.source,code,.caps{font:12px/1.5 'Cascadia Mono',Consolas,monospace}
@@ -19,10 +22,17 @@ nav{margin:22px 0 15px;flex-wrap:wrap}button,select{font:inherit;cursor:pointer;
 select{max-width:100%;min-width:140px}nav #case{flex:1;font-weight:600}button:hover,select:hover{border-color:#7a9896}
 button[aria-pressed=true]{background:#203f46;color:white}
 .panel{background:white;border-radius:13px;border:1px solid var(--line);overflow:hidden;min-width:0}
+.retries{margin-bottom:18px}.pager{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.scroll{overflow-x:auto;max-width:100%}
+table.retry{width:100%;border-collapse:collapse;font-size:13px}
+table.retry th,table.retry td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+table.retry th{font:600 11px 'Cascadia Mono',Consolas,monospace;text-transform:uppercase;letter-spacing:.7px;color:#38525e}
+table.retry tbody tr{cursor:pointer}table.retry tbody tr:hover{background:#ebf2f2}
 .grid{display:grid;grid-template-columns:minmax(330px, .9fr) minmax(380px,1.12fr);gap:18px;align-items:start}
 .pad{padding:16px 20px}.panel-head{border-bottom:1px solid var(--line)}
 .pill{display:inline-block;font-size:12px;font-weight:650;line-height:1.65;padding:2px 10px;border-radius:20px;background:#edf1f3;color:#415868}
 .passed{background:var(--mint);color:var(--green)}.failed,.blocked,.unstable{color:var(--red);background:var(--rust)}
+.missing{background:#edf1f3;color:#415868}
 .group{padding:14px 20px 6px;color:var(--quiet);font-size:13px}
 .group strong{font:600 11px monospace;text-transform:uppercase;letter-spacing:.7px;color:#38525e;margin-right:9px}
 .op{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:0;padding:10px 20px;border-left:3px solid transparent}
@@ -40,15 +50,19 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}#warning{margin-t
 </head>
 <body>
 <header><div class="flex"><span class="logo">/›</span><span class="brand">Agent E2E</span></div>
-<div class="flex"><a href="summary.md">Summary ↗</a><a href="run.json">Run JSON ↗</a></div></header>
+<div class="flex"><button class="lang" id="lang-en" aria-pressed="true">EN</button><button class="lang" id="lang-zh" aria-pressed="false">中文</button><a href="execution.md" id="execution-link">Execution log ↗</a><a href="summary.md" id="summary-link">Summary ↗</a><a href="run.json">Run JSON ↗</a></div></header>
 <main>
 <div class="flex spread overview"><div><div class="caps" id="context"></div><h1 id="title"></h1></div><div class="stats" id="stats"></div></div>
 <p id="warning"></p>
-<nav><select aria-label="Test case" id="case"></select><select aria-label="Attempt" id="attempt"></select>
+<nav><select aria-label="Test case" id="case"></select><select aria-label="Attempt" id="attempt"></select><select aria-label="Owner" id="owner"></select>
 <button id="filter" aria-pressed="false">Failures only</button></nav>
+<div class="panel retries">
+ <div class="pad flex spread panel-head"><h2 id="retries-title">Attempts and retries</h2><div class="pager"><button id="retry-prev">Prev</button><span id="retry-info" class="source"></span><button id="retry-next">Next</button></div></div>
+ <div class="scroll"><table class="retry"><thead><tr id="retry-head"></tr></thead><tbody id="retry-body"></tbody></table></div>
+</div>
 <div class="grid">
 <div class="panel">
- <div class="pad flex spread panel-head"><h2>Operation timeline</h2><span id="num" class="source"></span></div>
+ <div class="pad flex spread panel-head"><h2 id="ops-title">Operation timeline</h2><span id="num" class="source"></span></div>
  <div id="ops"></div>
  <details><summary id="signals">Browser signals</summary><pre id="stream"></pre></details>
 </div>
@@ -62,6 +76,48 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}#warning{margin-t
 <script>
 const el = id => document.getElementById(id);
 const data = JSON.parse(el('payload').textContent);
+const cases = data.cases || [];
+const attemptsData = data.attempts || [];
+const TEXT = {
+ en: {
+  docTitle: 'Agent E2E · Run report', execution: 'Execution log ↗', summary: 'Summary ↗',
+  runReport: 'Run report', passedTitle: 'All checks passed', reviewTitle: 'Review required',
+  case: 'case', cases: 'cases', toReview: 'to review', attempt: 'Attempt', attempts: 'attempts', elapsed: 'elapsed',
+  attemptOption: (i, exit) => 'Attempt ' + i + '  ·  exit ' + exit,
+  testCase: 'Test case', owner: 'Owner', allOwners: 'All owners', failuresOnly: 'Failures only',
+  retries: 'Attempts and retries', prev: 'Prev', next: 'Next', pageOf: (p, n) => 'Page ' + p + ' / ' + n,
+  caseCol: 'Case', ownerCol: 'Owner', attemptCol: i => 'Attempt ' + i, statusCol: 'Status',
+  noCases: 'No matching cases', ops: 'Operation timeline', shown: n => n + ' shown',
+  noMatchingOps: 'No matching operations', noOps: 'No matching operations. Check the pytest output.',
+  evidence: 'Evidence', signals: 'Browser signals', signalsTitle: n => 'Browser signals · ' + n,
+  before: 'Before', after: 'After', dom: 'DOM outline ↗', expected: 'expected', actual: 'actual',
+  noImage: 'No image captured for this operation.',
+  mixed: n => n + ' unstable · outcomes differ across attempts',
+  exitProblem: code => 'pytest exited with code ' + code + '. Inspect collection or session errors.',
+  status: {passed: 'passed', failed: 'failed', blocked: 'blocked', unstable: 'unstable', missing: 'missing'}
+ },
+ zh: {
+  docTitle: 'Agent E2E · 运行报告', execution: '执行日志 ↗', summary: '摘要 ↗',
+  runReport: '运行报告', passedTitle: '全部通过', reviewTitle: '需要复核',
+  case: '用例', cases: '用例', toReview: '待复核', attempt: '尝试', attempts: '次尝试', elapsed: '耗时',
+  attemptOption: (i, exit) => '第 ' + i + ' 次尝试  ·  退出码 ' + exit,
+  testCase: '测试用例', owner: '负责人', allOwners: '全部负责人', failuresOnly: '仅看失败',
+  retries: '尝试与重试', prev: '上一页', next: '下一页', pageOf: (p, n) => '第 ' + p + ' / ' + n + ' 页',
+  caseCol: '用例', ownerCol: '负责人', attemptCol: i => '尝试 ' + i, statusCol: '状态',
+  noCases: '没有匹配的用例', ops: '操作时间线', shown: n => '显示 ' + n + ' 条',
+  noMatchingOps: '没有匹配的操作', noOps: '没有匹配的操作。请检查 pytest 输出。',
+  evidence: '证据', signals: '浏览器信号', signalsTitle: n => '浏览器信号 · ' + n,
+  before: '之前', after: '之后', dom: 'DOM 摘要 ↗', expected: '预期', actual: '实际',
+  noImage: '该操作没有截图。',
+  mixed: n => n + ' 条不稳定 · 多次尝试结果不一致',
+  exitProblem: code => 'pytest 退出码为 ' + code + '，请检查收集或会话错误。',
+  status: {passed: '通过', failed: '失败', blocked: '阻塞', unstable: '不稳定', missing: '缺失'}
+ }
+};
+let lang = 'en';
+try { const saved = localStorage.getItem('ae-report-lang'); if (saved === 'en' || saved === 'zh-CN') lang = saved === 'zh-CN' ? 'zh' : 'en'; } catch (error) {}
+function t(key, ...args) { const value = TEXT[lang][key]; return typeof value === 'function' ? value(...args) : value; }
+function statusLabel(status) { return (TEXT[lang].status && TEXT[lang].status[status]) || status; }
 function make(type, cls, text, parent) {
  const node = document.createElement(type);
  if (cls) node.className = cls;
@@ -69,91 +125,211 @@ function make(type, cls, text, parent) {
  if (parent) parent.append(node);
  return node;
 }
-function link(href,text,parent) {
- const a=make('a','',text,parent);
- a.href=href; a.target='_blank'; a.rel='noopener';return a;
+function link(href, text, parent) {
+ const a = make('a', '', text, parent);
+ a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a;
 }
-const failed=data.cases.filter(c=>c.status!=='passed').length;
-el('title').textContent=data.ok?'All checks passed':'Review required';
-el('context').textContent='Run report  /  '+data.environment;
-for (const [label,n] of [[data.cases.length===1?'case':'cases',data.cases.length],['to review',failed],[data.attempts.length===1?'attempt':'attempts',data.attempts.length],
- ['elapsed',data.attempts.reduce((n,a)=>n+a.seconds,0).toFixed(1)+'s']]){
- const cell=make('div','',undefined,el('stats'));make('b','',n,cell);make('span','',label,cell);
+const picker = el('case'), attempts = el('attempt'), filter = el('filter'), ownerSelect = el('owner');
+let only = false, record = null, selected = null, folder = '', retryPage = 0;
+const retrySize = 8;
+function applyStatic() {
+ document.title = t('docTitle');
+ document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+ el('lang-en').setAttribute('aria-pressed', lang === 'en');
+ el('lang-zh').setAttribute('aria-pressed', lang === 'zh');
+ el('execution-link').textContent = t('execution');
+ el('summary-link').textContent = t('summary');
+ el('filter').textContent = t('failuresOnly');
+ el('retries-title').textContent = t('retries');
+ el('retry-prev').textContent = t('prev');
+ el('retry-next').textContent = t('next');
+ el('ops-title').textContent = t('ops');
+ picker.setAttribute('aria-label', t('testCase'));
+ attempts.setAttribute('aria-label', t('attempt'));
+ ownerSelect.setAttribute('aria-label', t('owner'));
 }
-const picker=el('case'), attempts=el('attempt'), filter=el('filter');
-let only=false, record, selected, folder;
-function detail(op) {
- const box=el('detail');box.replaceChildren();el('badge').replaceChildren();el('label').textContent=op?op.label:'Evidence';
- if (!op){make('p','sub',record?.exception || 'No matching operations. Check the pytest output.',box);return;}
- make('span','pill '+op.status,op.status,el('badge'));
- make('div','source',[op.id,op.kind,op.source,op.error].filter(Boolean).join('  /  '),box);
- if(op.expected!==undefined){
-   const vals=make('div','values',undefined,box);
-   for(const key of ['expected','actual']){
-     const cell=make('div','value'+(key==='actual'&&op.status==='failed'?' bad':''),undefined,vals);
-     make('span','caps',key,cell);make('b','',op[key],cell);
-   }
+function renderSummary() {
+ const failed = cases.filter(c => c.status !== 'passed').length;
+ el('title').textContent = data.ok ? t('passedTitle') : t('reviewTitle');
+ el('context').textContent = t('runReport') + '  /  ' + data.environment;
+ const stats = el('stats'); stats.replaceChildren();
+ for (const [label, n] of [[cases.length === 1 ? t('case') : t('cases'), cases.length], [t('toReview'), failed],
+  [attemptsData.length === 1 ? t('attempt').toLowerCase() : t('attempts'), attemptsData.length],
+  [t('elapsed'), attemptsData.reduce((sum, a) => sum + a.seconds, 0).toFixed(1) + 's']]) {
+  const cell = make('div', '', undefined, stats); make('b', '', n, cell); make('span', '', label, cell);
  }
- if(!op.after&&!op.before){make('p','sub','No image captured for this operation.',box);return;}
- const tabs=make('div','view flex',undefined,box);
- const anchor=link('',undefined,box), img=make('img','',undefined,anchor);
- anchor.style.cssText='position:relative;display:block';
- if(op.highlight){
-   const [x,y,w,h]=op.highlight, frame=make('span','',undefined,anchor);
-   const color=op.status==='passed'?'#19845d':'#df4527';
-   frame.style.cssText='position:absolute;pointer-events:none;outline:2px solid '+color+';outline-offset:3px;border-radius:2px;left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%';
- }
- const dom=link('','DOM outline ↗',tabs);dom.style.marginLeft='auto';
- function show(moment){
-   img.src=anchor.href=folder+'/'+op[moment];img.alt=moment+' '+op.label;
-   dom.hidden=!op[moment+'_dom'];if(!dom.hidden)dom.href=folder+'/'+op[moment+'_dom'];
-   for(const button of tabs.querySelectorAll('button'))button.setAttribute('aria-pressed',button.value===moment);
- }
- for(const k of ['before','after'])if(op[k]){
-   const b=make('button','',k==='after'?'After':'Before');tabs.insertBefore(b,dom);b.value=k;b.onclick=()=>show(k);
- }
- show(op.after?'after':'before');
 }
-function draw() {
- const list=el('ops');list.replaceChildren();
- let step=null;
- const visible=(record?.ops||[]).filter(o=>!only||o.status==='failed');
- el('num').textContent=visible.length+' shown';
- if (!visible.length) make('div','pad sub',record?.exception || 'No matching operations',list);
- for(const op of visible){
-   if(step!==op.step){
-     step=op.step;
-     const group=make('div','group',undefined,list);
-     make('strong','',step,group);group.append(record.plan.steps.find(s=>s.id===step).text);
-   }
-   const bad=op.status==='failed';
-   const row=make('button','op'+(bad?' bad':'')+(selected===op?' selected':''),undefined,list);
-   make('span','dot '+op.status,bad?'×':'✓',row);make('span','source',op.id,row);
-   make('span','name',op.label,row);make('span','ms',op.ms+' ms',row);
-   row.onclick=()=>{selected=op;draw();};
+function populateOwners(preferred) {
+ const owners = new Set();
+ for (const c of cases) if (c.owner) owners.add(c.owner);
+ for (const a of attemptsData) for (const r of a.cases || []) { const owner = r.plan?.owner; if (owner) owners.add(owner); }
+ ownerSelect.replaceChildren(new Option(t('allOwners'), ''));
+ for (const owner of [...owners].sort()) ownerSelect.add(new Option(owner, owner));
+ if (preferred && [...ownerSelect.options].some(o => o.value === preferred)) ownerSelect.value = preferred;
+}
+function populateAttempts(index, preferredCase) {
+ attempts.replaceChildren();
+ attemptsData.forEach((a, i) => attempts.add(new Option(t('attemptOption', i + 1, a.exit), i)));
+ if (index !== null && index !== undefined && index >= 0 && index < attemptsData.length) attempts.selectedIndex = index;
+ else attempts.selectedIndex = Math.max(0, attemptsData.findIndex(a => a.exit));
+ switchAttempt(true, preferredCase);
+}
+function switchAttempt(keepCase, forcedCase) {
+ const a = attemptsData[attempts.selectedIndex] || { cases: [], folder: '', exit: 0 };
+ const owner = ownerSelect.value;
+ const previous = forcedCase !== undefined ? forcedCase : (keepCase ? picker.value : null);
+ picker.replaceChildren();
+ (a.cases || []).forEach((r, i) => {
+  if (owner && (r.plan?.owner || '') !== owner) return;
+  picker.add(new Option((r.plan?.id || '?') + '  /  ' + (r.plan?.title || r.test) + '  ·  ' + statusLabel(r.status), i));
+ });
+ if (previous !== null && previous !== '' && [...picker.options].some(o => o.value === String(previous))) {
+  picker.value = String(previous);
+ } else {
+  picker.selectedIndex = Math.max(0, [...picker.options].findIndex(o => {
+   const item = (a.cases || [])[Number(o.value)];
+   return item && item.status !== 'passed';
+  }));
  }
- detail(visible.includes(selected)?selected:visible[0]);
-}
-function choose() {
- const a=data.attempts[attempts.selectedIndex];folder=a.folder;
- record=a.cases[picker.selectedIndex];
- el('signals').textContent='Browser signals · '+(record?.signals.length||0);
- el('stream').textContent=(record?.signals||[]).map(e=>JSON.stringify(e)).join('\n');
- selected=record?.ops.find(o=>o.status==='failed') || record?.ops.at(-1);
- draw();
-}
-function switchAttempt(){
- const a=data.attempts[attempts.selectedIndex];picker.replaceChildren();
- a.cases.forEach((r,i)=>picker.add(new Option((r.plan?.id||'?')+'  /  '+(r.plan?.title||r.test)+'  ·  '+r.status,i)));
- picker.selectedIndex=Math.max(0,a.cases.findIndex(r=>r.status!=='passed'));
- const mixed=data.cases.filter(c=>c.status==='unstable').length;
- el('warning').textContent=mixed?mixed+' unstable · outcomes differ across attempts':(a.exit && !a.cases.some(r=>r.status==='failed')?'pytest exited with code '+a.exit+'. Inspect collection or session errors.':'');
+ const mixed = cases.filter(c => c.status === 'unstable').length;
+ el('warning').textContent = mixed ? t('mixed', mixed) : (a.exit && !(a.cases || []).some(r => r.status === 'failed') ? t('exitProblem', a.exit) : '');
+ renderRetry();
  choose();
 }
-data.attempts.forEach((a,i)=>attempts.add(new Option('Attempt '+(i+1)+'  ·  exit '+a.exit,i)));
-attempts.selectedIndex=Math.max(0,data.attempts.findIndex(a=>a.exit));
-attempts.onchange=switchAttempt;picker.onchange=choose;
-filter.onclick=()=>{only=!only;filter.setAttribute('aria-pressed',only);draw();};
-switchAttempt();
+function choose() {
+ const a = attemptsData[attempts.selectedIndex] || { cases: [], folder: '' };
+ const index = picker.value === '' ? -1 : Number(picker.value);
+ record = index >= 0 ? (a.cases || [])[index] || null : null;
+ folder = a.folder || '';
+ el('signals').textContent = t('signalsTitle', record?.signals?.length || 0);
+ el('stream').textContent = (record?.signals || []).map(e => JSON.stringify(e)).join('\n');
+ selected = record?.ops?.find(o => o.status === 'failed') || record?.ops?.at(-1) || null;
+ draw();
+}
+function detail(op) {
+ const box = el('detail'); box.replaceChildren(); el('badge').replaceChildren(); el('label').textContent = op ? op.label : t('evidence');
+ if (!op) { make('p', 'sub', record?.exception || t('noOps'), box); return; }
+ make('span', 'pill ' + op.status, statusLabel(op.status), el('badge'));
+ make('div', 'source', [op.id, op.kind, op.source, op.error].filter(Boolean).join('  /  '), box);
+ if (op.expected !== undefined) {
+  const vals = make('div', 'values', undefined, box);
+  for (const key of ['expected', 'actual']) {
+   const cell = make('div', 'value' + (key === 'actual' && op.status === 'failed' ? ' bad' : ''), undefined, vals);
+   make('span', 'caps', t(key), cell); make('b', '', op[key], cell);
+  }
+ }
+ if (!op.after && !op.before) { make('p', 'sub', t('noImage'), box); return; }
+ const tabs = make('div', 'view flex', undefined, box);
+ const anchor = link('', undefined, box), img = make('img', '', undefined, anchor);
+ anchor.style.cssText = 'position:relative;display:block';
+ if (op.highlight) {
+  const [x, y, w, h] = op.highlight, frame = make('span', '', undefined, anchor);
+  const color = op.status === 'passed' ? '#19845d' : '#df4527';
+  frame.style.cssText = 'position:absolute;pointer-events:none;outline:2px solid ' + color + ';outline-offset:3px;border-radius:2px;left:' + x + '%;top:' + y + '%;width:' + w + '%;height:' + h + '%';
+ }
+ const dom = link('', t('dom'), tabs); dom.style.marginLeft = 'auto';
+ function show(moment) {
+  img.src = anchor.href = folder + '/' + op[moment]; img.alt = moment + ' ' + op.label;
+  dom.hidden = !op[moment + '_dom']; if (!dom.hidden) dom.href = folder + '/' + op[moment + '_dom'];
+  for (const button of tabs.querySelectorAll('button')) button.setAttribute('aria-pressed', button.value === moment);
+ }
+ for (const k of ['before', 'after']) if (op[k]) {
+  const b = make('button', '', k === 'after' ? t('after') : t('before'), tabs); tabs.insertBefore(b, dom); b.value = k; b.onclick = () => show(k);
+ }
+ show(op.after ? 'after' : 'before');
+}
+function draw() {
+ const list = el('ops'); list.replaceChildren();
+ let step = null;
+ const visible = (record?.ops || []).filter(o => !only || o.status === 'failed');
+ el('num').textContent = t('shown', visible.length);
+ if (!visible.length) make('div', 'pad sub', record?.exception || t('noMatchingOps'), list);
+ for (const op of visible) {
+  if (step !== op.step) {
+   step = op.step;
+   const group = make('div', 'group', undefined, list);
+   make('strong', '', step, group);
+   const stepDef = record?.plan?.steps?.find(s => s.id === step);
+   group.append(stepDef ? stepDef.text : '');
+  }
+  const bad = op.status === 'failed';
+  const row = make('button', 'op' + (bad ? ' bad' : '') + (selected === op ? ' selected' : ''), undefined, list);
+  make('span', 'dot ' + op.status, bad ? '×' : '✓', row); make('span', 'source', op.id, row);
+  make('span', 'name', op.label, row); make('span', 'ms', op.ms + ' ms', row);
+  row.onclick = () => { selected = op; draw(); };
+ }
+ detail(visible.includes(selected) ? selected : visible[0]);
+}
+function selectCase(caseId) {
+ const summary = cases.find(c => c.case === caseId);
+ if (!summary) return;
+ const history = summary.history || [];
+ let bad = -1;
+ history.forEach((status, i) => { if (status !== 'passed') bad = i; });
+ if (bad >= 0 && bad < attemptsData.length && attempts.selectedIndex !== bad) {
+  attempts.selectedIndex = bad;
+  switchAttempt(true);
+ }
+ const option = [...picker.options].find(o => {
+  const item = (attemptsData[attempts.selectedIndex]?.cases || [])[Number(o.value)];
+  return item?.plan?.id === caseId;
+ });
+ if (option) { picker.value = option.value; choose(); }
+}
+function renderRetry() {
+ const head = el('retry-head'); head.replaceChildren();
+ make('th', '', t('caseCol'), head); make('th', '', t('ownerCol'), head);
+ attemptsData.forEach((_, i) => make('th', '', t('attemptCol', i + 1), head));
+ make('th', '', t('statusCol'), head);
+ const owner = ownerSelect.value;
+ const rows = cases.filter(c => !owner || (c.owner || '') === owner);
+ const pages = Math.max(1, Math.ceil(rows.length / retrySize));
+ retryPage = Math.min(Math.max(0, retryPage), pages - 1);
+ const body = el('retry-body'); body.replaceChildren();
+ for (const item of rows.slice(retryPage * retrySize, (retryPage + 1) * retrySize)) {
+  const tr = make('tr', '', undefined, body);
+  make('td', '', item.case || '—', tr);
+  make('td', '', item.owner || '—', tr);
+  for (let i = 0; i < attemptsData.length; i++) {
+   const status = (item.history || [])[i] || 'missing';
+   make('span', 'pill ' + status, statusLabel(status), make('td', '', undefined, tr));
+  }
+  make('span', 'pill ' + item.status, statusLabel(item.status), make('td', '', undefined, tr));
+  tr.onclick = () => selectCase(item.case);
+ }
+ if (!rows.length) {
+  const tr = make('tr', '', undefined, body);
+  make('td', 'sub', t('noCases'), tr).colSpan = 3 + attemptsData.length;
+ }
+ el('retry-info').textContent = t('pageOf', retryPage + 1, pages);
+ el('retry-prev').disabled = retryPage <= 0;
+ el('retry-next').disabled = retryPage >= pages - 1;
+}
+function rebuild() {
+ const attemptIndex = attempts.selectedIndex;
+ const caseValue = picker.value;
+ const ownerValue = ownerSelect.value;
+ applyStatic();
+ renderSummary();
+ populateOwners(ownerValue);
+ populateAttempts(attemptIndex, caseValue);
+}
+function setLang(next) {
+ lang = next;
+ try { localStorage.setItem('ae-report-lang', next === 'zh' ? 'zh-CN' : 'en'); } catch (error) {}
+ rebuild();
+}
+el('lang-en').onclick = () => setLang('en');
+el('lang-zh').onclick = () => setLang('zh');
+attempts.onchange = () => switchAttempt(false);
+picker.onchange = choose;
+ownerSelect.onchange = () => { retryPage = 0; switchAttempt(true); };
+filter.onclick = () => { only = !only; filter.setAttribute('aria-pressed', only); draw(); };
+el('retry-prev').onclick = () => { retryPage -= 1; renderRetry(); };
+el('retry-next').onclick = () => { retryPage += 1; renderRetry(); };
+applyStatic();
+renderSummary();
+populateOwners('');
+populateAttempts(0, null);
 </script>
 </body></html>

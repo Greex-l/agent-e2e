@@ -73,7 +73,7 @@ accounts, providers, code or measurements.
 | Multi-worker suite execution | `shards.py` and LPT partitioning | Completely retained / 完整保留 | Workers run local browser processes and frozen suite copies |
 | Parent and child Jenkins jobs with aggregation | `jenkins.py`, count-only `Jenkinsfile`, `aggregate.py` and `Jenkinsfile.parallel` | Simplified / 公开版简化 | `agent-e2e aggregate` merges child run/maintenance folders into one count-only offline report; `Jenkinsfile.parallel` is a sanitized parent fan-out example that pins a commit and copies artifacts. No private job names, agents or report services are included. See [CI and unattended maintenance](#ci-and-unattended-maintenance) |
 | Hour-scale session resume | Maintenance checkpoint JSON | Simplified / 公开版简化 | The public checkpoint is local and finite. No daemon or cross-session resume is shipped |
-| Bilingual report, backups and enterprise publishing | Offline HTML plus reserved `ReportPublisher` contract | Simplified / 公开版简化 | No external report publisher or private storage is connected |
+| Bilingual report, backups and enterprise publishing | Offline HTML with EN/中文 toggle, `execution.md`, `latest/` redirect, `--keep` rotation and reserved `ReportPublisher` contract | Simplified / 公开版简化 | Run and maintenance reports include owner filtering, attempts/retries, pagination, `execution.md`, a local `latest/` pointer and rotation of older report folders. No video, remote report service, private storage or external publisher is connected |
 
 The status labels have explicit meanings. `Completely retained / 完整保留` names
 a public mechanism. `Simplified / 公开版简化` names a smaller synthetic version.

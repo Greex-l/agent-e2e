@@ -1,5 +1,6 @@
 id: FLAKY-SEARCH
 title: Search the print catalog
+owner: search
 steps:
   - id: search
     text: Search for Dune prints and check the first result.

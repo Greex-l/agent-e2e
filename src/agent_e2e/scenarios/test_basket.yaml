@@ -1,5 +1,6 @@
 id: RESTORE-01
 title: Apply a discount to a restored basket
+owner: studio
 steps:
   - id: restore
     text: Load the basket created via the setup API and check its subtotal.

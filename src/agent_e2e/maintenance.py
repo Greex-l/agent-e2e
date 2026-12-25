@@ -263,6 +263,7 @@ def maintain(root: Path, options):
                 issue = {
                     "id": case.key,
                     "feature": case.feature,
+                    "owner": row.get("owner", ""),
                     "wave": name,
                     "folder": label,
                     "reason": row["reason"],

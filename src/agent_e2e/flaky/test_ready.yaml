@@ -1,5 +1,6 @@
 id: FLAKY-READY
 title: Wait for ready data before paging
+owner: catalog
 steps:
   - id: ready
     text: Open the catalog and move to the next page.

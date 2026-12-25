@@ -211,7 +211,16 @@ cases as blocked, checks custom cleanup evidence, and requires three clean waves
 by default. Product, interaction, environment and blocked cases are recorded as `suspended`;
 verified locator patches still advance while suspended items prevent a verified
 verdict. The [failure taxonomy](docs/engineering.md#failure-taxonomy) lists what
-is classified and what is intentionally left for review. The bundled `flaky` suite
+is classified and what is intentionally left for review.
+
+`run`, `bench` and `maintain` keep the newest five report folders by default
+(`--keep N`), update `<out>/latest/` with a small redirect and `pointer.json`, and
+rotate older timestamped folders of the same kind. Run and maintenance reports are
+offline HTML with an EN/中文 toggle, an owner filter from the optional YAML
+`owner` field, an attempts/retries table and paginated case rows, plus
+`execution.md` with plan steps, operations and evidence paths.
+
+The bundled `flaky` suite
 shows `locator-review` on the renamed button, `interaction-review` behind the loading
 overlay (`slow`), `product-review` on dropped search and pagination drift, and
 `execution` on the outage variant. Only `locator-review` is auto-repaired; the
@@ -268,9 +277,9 @@ report.
 
 ![Maintenance report with a clean streak and review queue](docs/maintenance.png)
 
-A small sanitized set of real local outputs (report HTML/JSON/summary, a failure
-screenshot and DOM outline, maintenance review, hybrid ablation and exploration
-handoff) is in [examples/results](examples/results/README.md).
+A small sanitized set of real local outputs (report HTML/JSON/summary/execution
+log, a failure screenshot and DOM outline, maintenance review, hybrid ablation and
+exploration handoff) is in [examples/results](examples/results/README.md).
 
 ## Observed results
 
@@ -280,7 +289,7 @@ deployment results.
 
 | Exercise | Observation |
 | --- | --- |
-| `python -m pytest -q` | 114 tests passed |
+| `python -m pytest -q` | 119 tests passed |
 | `agent-e2e bench` | 5/5 controls matched: baseline pass, drift failure, candidate pass, 3× repeat pass, faulty-price regression detected |
 | 103-case base maintenance (`--baskets 100 --workers 4 --shards 8 --streak 1 --probe 1 --rounds 0`) | 103/103 passed in one wave, 50.64 s; 100 baskets created and 100 cleaned, 103 verified cleanup rows |
 | Intermittent maintenance (`--variant intermittent --baskets 1 --streak 2`) | 4 cases, 3 waves, 1 unstable repaired, 60.55 s, verified |
@@ -298,9 +307,10 @@ location, timing and an append-only event record. Capture is disabled by default
 for custom origins. Synthetic input and local artifacts should be used for
 experiments. Per-attempt `console.jsonl` and `network.jsonl` keep only levels,
 status codes, methods and resource types, never URLs, headers, bodies or console
-text. The public report is single-language offline HTML plus JSON, plus a count-only
-`aggregate` command and sanitized `Jenkinsfile.parallel` example; it does not include
-video, bilingual switching, backup rotation or a remote report service; see
+text. The public report is offline HTML plus JSON/Markdown with EN/中文 switching,
+owner filtering, attempts/retries and pagination, `execution.md`, and a local
+`latest/` redirect with `--keep` rotation. It does not include video, a remote report
+service or a private publisher; `aggregate` merges counts only. See
 [reporting boundaries](docs/engineering.md#reporting-boundaries).
 
 The public project keeps these rules executable.

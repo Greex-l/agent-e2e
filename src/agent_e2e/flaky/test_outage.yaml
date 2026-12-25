@@ -1,5 +1,6 @@
 id: FLAKY-OUTAGE
 title: Open the search page during an outage
+owner: platform
 steps:
   - id: open
     text: Open the search page and check its heading.
