@@ -32,6 +32,10 @@ def parse_args(argv=None):
     author_cmd.add_argument("--db", type=Path)
     author_cmd.add_argument("--snapshot", type=Path)
     author_cmd.add_argument("--model", default=None)
+    author_cmd.add_argument(
+        "--verify", action="store_true", help="Run the generated case in Chromium"
+    )
+    author_cmd.add_argument("--variant", choices=VARIANTS, default="base")
     seed = commands.add_parser("seed", help="Copy the original test and plan into a new folder")
     seed.add_argument("folder", type=Path)
     run = commands.add_parser("run", help="Run tests and build a portable evidence report")
@@ -184,12 +188,19 @@ def main(argv=None) -> int:
                 model = args.model
             snapshot = args.snapshot.read_text(encoding="utf-8") if args.snapshot else ""
             py, yaml, evidence = author(args.criteria, args.out, client, model, snapshot, args.db)
-            print(
-                json.dumps(
-                    {"python": str(py), "yaml": str(yaml), "sources": len(evidence)},
-                    ensure_ascii=False,
+            result = {"python": str(py), "yaml": str(yaml), "sources": len(evidence)}
+            if args.verify:
+                result.update(
+                    run_suite(
+                        [str(py)],
+                        args.out / "author-verification",
+                        variant=args.variant,
+                        capture=False,
+                    )
                 )
-            )
+                print(json.dumps(result, ensure_ascii=False))
+                return 0 if result["ok"] else 1
+            print(json.dumps(result, ensure_ascii=False))
             return 0
         if args.action == "jenkins":
             from .jenkins import Jenkins

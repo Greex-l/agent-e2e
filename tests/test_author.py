@@ -32,6 +32,13 @@ def test_author_writes_pair_and_uses_sources(tmp_path):
     assert py.name == "test_check_the_print_total.py"
 
 
+def test_author_cli_help_mentions_verification():
+    from agent_e2e.cli import parse_args
+
+    args = parse_args(["author", "criteria", "--verify"])
+    assert args.verify and args.variant == "base"
+
+
 @pytest.mark.parametrize(
     "change", [{"id": "bad id"}, {"python": "import os\ndef test_x(ui): pass"}, {"yaml": {}}]
 )
