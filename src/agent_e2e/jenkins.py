@@ -177,6 +177,8 @@ def evaluate(build, result, summary):
         and summary.get("final") == {"passed": summary["total"]}
         and summary["created"] == summary["cleaned"]
         and summary["issues"] == summary["repaired"]
+        and summary.get("cleanup_unknown", 0) == 0
+        and summary.get("cleanup_failed", 0) == 0
     )
     return {
         "ok": ok,

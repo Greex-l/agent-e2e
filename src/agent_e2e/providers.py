@@ -10,6 +10,10 @@ from urllib.parse import urlsplit
 class OpenAICompatible:
     """Use an embeddings or chat endpoint without adding a provider SDK."""
 
+    # Generated cases contain a Python source string and a YAML plan. 128 tokens
+    # can truncate that JSON envelope before it is usable.
+    CHAT_MAX_TOKENS = 2048
+
     def __init__(self, base_url: str, api_key: str = "", timeout: int = 45):
         parsed = urlsplit(base_url.rstrip("/"))
         if (
@@ -96,12 +100,20 @@ class OpenAICompatible:
     def chat(self, messages: list[dict], model: str, json_object: bool = True):
         if not messages or len(messages) > 16:
             raise ValueError("Chat requests must contain 1 to 16 messages")
-        payload = {"model": model, "messages": messages, "temperature": 0, "max_tokens": 128}
+        payload = {
+            "model": model,
+            "messages": messages,
+            "temperature": 0,
+            "max_tokens": self.CHAT_MAX_TOKENS,
+        }
         if json_object:
             payload["response_format"] = {"type": "json_object"}
         data = self._post("/chat/completions", payload).get("choices")
         if not isinstance(data, list) or not data or not isinstance(data[0], dict):
             raise RuntimeError("Provider returned no chat choice")
+        finish_reason = data[0].get("finish_reason")
+        if finish_reason in {"length", "max_tokens"}:
+            raise RuntimeError("Provider truncated chat output at the token limit")
         message = data[0].get("message", {})
         content = message.get("content") if isinstance(message, dict) else None
         if not isinstance(content, str) or len(content) > 100_000:

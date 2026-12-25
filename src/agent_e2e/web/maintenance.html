@@ -55,7 +55,7 @@ $('status').textContent=s.status.toUpperCase();$('status').className='pill '+s.s
 for(const [name,value,note] of [
  ['Coverage',s.total,'unique cases'],['Clean streak',s.streak+' / '+s.goal,'full-suite passes'],
  ['Verified fixes',s.repaired+' / '+s.issues,'review items'],['Unstable',s.unstable,'mixed outcomes'],
- ['API cleanup',s.cleaned+' / '+s.created,'verified / created']]){
+ ['Cleanup',`${s.cleanup_verified ?? 0} / ${s.cleanup_unknown ?? 0} / ${s.cleanup_failed ?? 0}`,'verified / unknown / failed']]){
   const m=add($('metrics'),'div','panel metric');add(m,'div','kicker',name);add(m,'b','',String(value));add(m,'div','light',note);
 }
 let current;

@@ -40,6 +40,9 @@ def checkpoint(root: Path, state: dict, ci_summary: Path | None):
         unstable=sum(i["status"] == "unstable" for i in issues),
         created=sum(r["created"] for r in rows),
         cleaned=sum(r["cleaned"] for r in rows),
+        cleanup_verified=sum(r.get("cleanup") == "verified" for r in rows),
+        cleanup_unknown=sum(r.get("cleanup") == "unknown" for r in rows),
+        cleanup_failed=sum(r.get("cleanup") == "failed" for r in rows),
         final=dict(Counter(r["status"] for r in waves[-1]["cases"])) if waves else {},
     )
     state["summary"] = summary

@@ -1,0 +1,152 @@
+"""Provider contracts for a local requirement-to-case workflow.
+
+The public project deliberately ships a fake provider. Integrations such as
+Jira can implement the same small interfaces in a private environment without
+bringing their credentials or transport details into this repository.
+"""
+
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Protocol
+
+
+@dataclass(frozen=True)
+class Requirement:
+    """A normalized requirement that is safe to pass to the authoring flow."""
+
+    key: str
+    title: str
+    acceptance_criteria: str
+
+
+class RequirementProvider(Protocol):
+    def get(self, key: str | None = None) -> Requirement:
+        """Return one requirement by stable key."""
+
+
+class CaseArchive(Protocol):
+    def reserve(self, requirement: Requirement) -> Path:
+        """Return a destination folder for the generated case pair."""
+
+
+class KnowledgeProvider(Protocol):
+    def search(self, query: str, limit: int = 3) -> list[dict[str, Any]]:
+        """Return cited passages with file and line information."""
+
+
+class DataFactory(Protocol):
+    def create(self, **fields: Any) -> str:
+        """Create synthetic prerequisite data and return its owned ID."""
+
+    def cleanup(self, resource_id: str) -> bool:
+        """Delete and verify one owned resource."""
+
+
+class ReportPublisher(Protocol):
+    def publish(self, payload: dict[str, Any]) -> Path:
+        """Persist a report without sending it to an external service."""
+
+
+def _as_text(value: Any) -> str:
+    if isinstance(value, list):
+        return "\n".join(f"- {item}" for item in value)
+    if isinstance(value, str):
+        return value.strip()
+    raise ValueError("Requirement acceptance criteria must be text or a list")
+
+
+def _normalize(item: dict[str, Any]) -> Requirement:
+    key = item.get("id", item.get("key"))
+    title = item.get("title", key)
+    criteria = item.get("acceptance_criteria", item.get("criteria"))
+    if not all(isinstance(value, str) and value.strip() for value in (key, title)):
+        raise ValueError("Fake requirement needs a non-empty id/key and title")
+    if criteria is None:
+        criteria = item.get("description", item.get("text"))
+    criteria = _as_text(criteria)
+    if not criteria:
+        raise ValueError("Fake requirement needs acceptance criteria")
+    return Requirement(key.strip(), title.strip(), criteria)
+
+
+class FakeRequirementProvider:
+    """Read synthetic requirements from one local Markdown or JSON file."""
+
+    def __init__(self, source: str | Path):
+        self.source = Path(source)
+        if not self.source.is_file():
+            raise ValueError(f"Requirement source is missing: {self.source}")
+        self._requirements = self._load()
+        if not self._requirements:
+            raise ValueError("Requirement source contains no requirements")
+
+    def _load(self) -> list[Requirement]:
+        if self.source.suffix.lower() == ".json":
+            try:
+                value = json.loads(self.source.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise ValueError("Requirement JSON is invalid") from exc
+            items = value.get("requirements", value) if isinstance(value, dict) else value
+            if isinstance(items, dict):
+                items = [items]
+            if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+                raise ValueError("Requirement JSON must be an object or a list of objects")
+            return [_normalize(item) for item in items]
+
+        text = self.source.read_text(encoding="utf-8-sig")
+        heading = re.search(r"^#\s+([^\n]+)", text, re.MULTILINE)
+        if not heading:
+            raise ValueError("Requirement Markdown needs a top-level # KEY heading")
+        key = heading.group(1).strip()
+        title_match = re.search(r"^Title:\s*(.+)$", text, re.MULTILINE | re.IGNORECASE)
+        title = title_match.group(1).strip() if title_match else key
+        criteria_match = re.search(
+            r"^##\s+Acceptance criteria\s*$([\s\S]*?)(?=^##\s+|\Z)",
+            text,
+            re.MULTILINE | re.IGNORECASE,
+        )
+        criteria = criteria_match.group(1).strip() if criteria_match else ""
+        if not criteria:
+            raise ValueError("Requirement Markdown needs an Acceptance criteria section")
+        return [Requirement(key, title, criteria)]
+
+    def get(self, key: str | None = None) -> Requirement:
+        if key is None:
+            if len(self._requirements) != 1:
+                raise ValueError("Specify --key when the source contains multiple requirements")
+            return self._requirements[0]
+        for requirement in self._requirements:
+            if requirement.key == key:
+                return requirement
+        raise KeyError(f"Unknown fake requirement: {key}")
+
+
+class FilesystemCaseArchive:
+    """Reserve a local folder while keeping generated files in the checkout."""
+
+    def __init__(self, root: str | Path):
+        self.root = Path(root)
+
+    def reserve(self, requirement: Requirement) -> Path:
+        slug = re.sub(r"[^a-z0-9]+", "_", requirement.title.lower()).strip("_")
+        destination = self.root / (slug or requirement.key.lower())
+        if destination.exists():
+            raise ValueError(f"Case archive destination already exists: {destination}")
+        destination.mkdir(parents=True)
+        return destination
+
+
+class LocalReportPublisher:
+    """Small report sink useful for fake integrations and unit tests."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+
+    def publish(self, payload: dict[str, Any]) -> Path:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        return self.path

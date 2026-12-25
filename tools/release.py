@@ -25,6 +25,7 @@ TYPES = {
     "tests": {".py"},
     "tools": {".py"},
     "docs": {".md"},
+    "examples": {".md", ".json"},
     ".agents": {".md"},
     ".github": {".yml", ".yaml", ".md"},
 }

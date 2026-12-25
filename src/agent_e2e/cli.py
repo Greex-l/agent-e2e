@@ -36,6 +36,17 @@ def parse_args(argv=None):
         "--verify", action="store_true", help="Run the generated case in Chromium"
     )
     author_cmd.add_argument("--variant", choices=VARIANTS, default="base")
+    fake_author = commands.add_parser(
+        "author-fake", help="Author one case from a local Markdown or JSON requirement"
+    )
+    fake_author.add_argument("requirement", type=Path)
+    fake_author.add_argument("--key")
+    fake_author.add_argument("--out", type=Path, default=Path("cases"))
+    fake_author.add_argument("--db", type=Path)
+    fake_author.add_argument("--snapshot", type=Path)
+    fake_author.add_argument("--model", default=None)
+    fake_author.add_argument("--verify", action="store_true")
+    fake_author.add_argument("--variant", choices=VARIANTS, default="base")
     seed = commands.add_parser("seed", help="Copy the original test and plan into a new folder")
     seed.add_argument("folder", type=Path)
     run = commands.add_parser("run", help="Run tests and build a portable evidence report")
@@ -179,15 +190,30 @@ def main(argv=None) -> int:
             path = explore(args.url, args.out, args.session)
             print(f"Exploration transcript · {path}")
             return 0
-        if args.action == "author":
-            from .author import author
+        if args.action in {"author", "author-fake"}:
+            from .author import author, author_from_requirement
             from .providers import OpenAICompatible
 
             client, model = OpenAICompatible.from_env("generation")
             if args.model:
                 model = args.model
             snapshot = args.snapshot.read_text(encoding="utf-8") if args.snapshot else ""
-            py, yaml, evidence = author(args.criteria, args.out, client, model, snapshot, args.db)
+            if args.action == "author-fake":
+                from .requirements import FakeRequirementProvider
+
+                py, yaml, evidence = author_from_requirement(
+                    FakeRequirementProvider(args.requirement),
+                    args.key,
+                    args.out,
+                    client,
+                    model,
+                    snapshot,
+                    args.db,
+                )
+            else:
+                py, yaml, evidence = author(
+                    args.criteria, args.out, client, model, snapshot, args.db
+                )
             result = {"python": str(py), "yaml": str(yaml), "sources": len(evidence)}
             if args.verify:
                 result.update(

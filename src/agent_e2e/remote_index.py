@@ -9,6 +9,11 @@ import numpy as np
 from .retrieval import Library, chunks
 
 
+def _doc_reference(doc: dict) -> str:
+    """Return a stable reference for one chunk, including its line range."""
+    return f"{doc['file']}#L{doc['line']}-L{doc['end']}"
+
+
 class EmbeddingLibrary:
     def __init__(self, lexical: Library, embeddings: np.ndarray, model: str):
         if embeddings.ndim != 2 or embeddings.shape[0] != len(lexical.docs):
@@ -67,10 +72,15 @@ class EmbeddingLibrary:
         query_vector /= max(1e-10, np.linalg.norm(query_vector))
         cosine = self.embeddings @ query_vector
         lexical = self.lexical.search(query, limit=20)
-        by_file = {doc["file"]: i for i, doc in enumerate(self.docs)}
+        # A Markdown file can produce many chunks. Mapping by file silently
+        # discarded all but the last chunk, so lexical RRF scores were attached
+        # to the wrong embedding row. File plus line range identifies a chunk.
+        by_reference = {_doc_reference(doc): i for i, doc in enumerate(self.docs)}
         ranks = {}
         for rank, doc in enumerate(lexical, 1):
-            ranks[by_file[doc["file"]]] = ranks.get(by_file[doc["file"]], 0) + 1 / (20 + rank)
+            index = by_reference.get(_doc_reference(doc))
+            if index is not None:
+                ranks[index] = ranks.get(index, 0) + 1 / (20 + rank)
         for rank, index in enumerate(np.argsort(-cosine, kind="stable")[:20], 1):
             if cosine[index] > 0.12:
                 ranks[int(index)] = ranks.get(int(index), 0) + 1 / (20 + rank)

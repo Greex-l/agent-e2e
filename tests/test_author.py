@@ -45,3 +45,21 @@ def test_author_cli_help_mentions_verification():
 def test_author_rejects_unsafe_payload(change):
     with pytest.raises(ValueError):
         validate_case({**GOOD, **change})
+
+
+def test_author_requires_ordered_yaml_steps_and_bounded_opens():
+    mismatch = {
+        **GOOD,
+        "python": GOOD["python"].replace('ui.step("open")', 'ui.step("wrong")'),
+    }
+    with pytest.raises(ValueError, match="IDs"):
+        validate_case(mismatch)
+    too_many = {
+        **GOOD,
+        "python": GOOD["python"].replace(
+            'ui.check_text(page.get_by_test_id("total"), "$36.00", "Total")',
+            'ui.open("/a")\n        ui.open("/b")\n        ui.open("/c")',
+        ),
+    }
+    with pytest.raises(ValueError, match="two pages"):
+        validate_case(too_many)

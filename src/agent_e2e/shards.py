@@ -24,6 +24,19 @@ class Case:
     feature: str
 
 
+def _expects_fixture(case: Case) -> bool:
+    """Identify cases that promise owned data, without assuming a provider name."""
+    plan = load_plan(case.file.with_suffix(".yaml"))
+    source = case.file.read_text(encoding="utf-8")
+    return bool(
+        plan.get("basket")
+        or plan.get("fixture")
+        or plan.get("data_factory")
+        or "saved_basket" in source
+        or "seed_" in source
+    )
+
+
 def matrix(dest: Path, count: int):
     """Cover quantities 1..50 with both a valid and invalid code."""
     if not 0 <= count <= 100:
@@ -126,7 +139,9 @@ def classify(record: dict):
     return "execution"
 
 
-def inspect_group(group: list[Case], data: dict, folder: str) -> list[dict]:
+def inspect_group(
+    group: list[Case], data: dict, folder: str, *, require_cleanup: bool = False
+) -> list[dict]:
     rows = []
     expected = {c.key for c in group}
     unexpected = any(
@@ -149,6 +164,7 @@ def inspect_group(group: list[Case], data: dict, folder: str) -> list[dict]:
         else:
             status = "passed"
         reason = next((r for r in issues if r != "locator-review"), issues[0] if issues else status)
+        fixture_expected = require_cleanup and _expects_fixture(case)
         row = {
             "id": case.key,
             "title": case.title,
@@ -163,6 +179,7 @@ def inspect_group(group: list[Case], data: dict, folder: str) -> list[dict]:
             ),
             "created": 0,
             "cleaned": 0,
+            "cleanup": "unknown" if fixture_expected else "verified",
         }
         for r in records:
             if r:
@@ -179,7 +196,24 @@ def inspect_group(group: list[Case], data: dict, folder: str) -> list[dict]:
             for event in record["ops"]:
                 if event["status"] == "failed":
                     row["failures"].append({"attempt": i + 1, **event})
-        if row["created"] != row["cleaned"]:
+        if fixture_expected:
+            setup_events = sum(
+                1 for r in records if r for event in r["signals"] if event.get("kind") == "setup"
+            )
+            cleanup_events = sum(
+                1 for r in records if r for event in r["signals"] if event.get("kind") == "cleanup"
+            )
+            if setup_events == 0 and cleanup_events == 0:
+                row["cleanup"] = "unknown"
+            elif row["created"] == row["cleaned"] and row["created"] > 0:
+                row["cleanup"] = "verified"
+            else:
+                row["cleanup"] = "failed"
+        if row["cleanup"] == "failed":
+            row.update(status="blocked", reason="fixture")
+        elif row["cleanup"] == "unknown" and fixture_expected and row["status"] == "passed":
+            row.update(status="blocked", reason="fixture")
+        elif row["created"] != row["cleaned"]:
             row.update(status="blocked", reason="fixture")
         rows.append(row)
     return rows
@@ -204,7 +238,12 @@ def wave(cases: list[Case], root: Path, name: str, options, timings: dict, repea
                 quiet=True,
                 suite_root=options.workspace,
             )
-            rows = inspect_group(group, data, folder)
+            rows = inspect_group(
+                group,
+                data,
+                folder,
+                require_cleanup=bool(options.suite or options.base_url),
+            )
             exits = data["exits"]
             problem = None
             if (
@@ -214,7 +253,12 @@ def wave(cases: list[Case], root: Path, name: str, options, timings: dict, repea
             ):
                 problem = "pytest session incomplete"
         except Exception as ex:
-            rows = inspect_group(group, {"attempts": [], "exits": []}, folder)
+            rows = inspect_group(
+                group,
+                {"attempts": [], "exits": []},
+                folder,
+                require_cleanup=bool(options.suite or options.base_url),
+            )
             exits = []
             problem = type(ex).__name__
         return {"folder": folder, "cases": rows, "exits": exits, "problem": problem}

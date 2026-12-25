@@ -1,162 +1,145 @@
 # Agent E2E
 
-[简体中文](README.zh-CN.md) · [Author a test](.agents/skills/author-e2e/SKILL.md) · [Repair a failure](.agents/skills/repair-e2e/SKILL.md) · [Engineering notes](docs/engineering.md)
+[简体中文](README.zh-CN.md) · [Architecture](docs/architecture.md) · [Operations](docs/operations.md) · [Author skill](.agents/skills/author-e2e/SKILL.md) · [Repair skill](.agents/skills/repair-e2e/SKILL.md) · [Maintain skill](.agents/skills/maintain-e2e/SKILL.md)
 
-**Can an agent fix a broken browser test and still catch a real pricing bug?**
+**Agent-driven E2E testing framework for authoring, repairing and unattended maintenance.**
 
-Agent E2E pairs three coding-agent skills with a Python Playwright runner.
-An agent explores a live page with Playwright CLI, writes a pytest test,
-then diagnoses failures from per-operation evidence. The saved tests run
-without a model. A small local print shop makes the entire exercise reproducible.
+Agent E2E turns an acceptance criterion and a browser exploration into a paired
+Python and YAML case. The case runs deterministically in pytest and records
+operation evidence. A bounded repair flow can change a locator while preserving
+business assertions. Maintenance triages unstable cases, isolates candidate
+patches and requires a clean streak before reporting success.
 
-![The report highlights a $40 total where the test expected $36](docs/report.png)
+The repository uses a synthetic print shop and loopback services so the complete
+workflow is reproducible without an account, a remote test system or a model
+key. The public implementation is an intentional abstraction of a larger
+enterprise system. The [architecture guide](docs/architecture.md) describes
+what is retained, simplified, or private.
 
-*The offer was accepted. The discount line is correct. Only the final price is wrong.
-A successful locator repair must leave this failure visible.*
+## The complete flow
+
+```text
+requirement provider
+        ↓
+Playwright CLI explore → snapshot and exploration evidence
+        ↓
+author orchestrator → Python/YAML pair → AST and YAML contracts
+        ↓
+pytest runner → screenshots, DOM outlines, events and offline report
+        ↓
+triage and RAG → diagnosis → guarded locator candidate
+        ↓
+repair verification → negative control → clean maintenance streak
+        ↓
+Jenkins scheduling and count-only summary
+```
+
+The browser runner does not call a model during normal execution. A generation
+provider is optional and must be configured through environment variables. URLs
+and keys are never stored in source, test data, reports or command examples.
 
 ## Quick start
 
-Python 3.11+ and Chromium. From the repository root, create a virtual environment
-with `python -m venv .venv`. Activate it with `.venv\Scripts\Activate.ps1`
-in PowerShell or `source .venv/bin/activate` on macOS/Linux.
+Use Python 3.11 or newer and Chromium.
 
 ```sh
+python -m venv .venv
 python -m pip install -e ".[dev]"
 python -m playwright install chromium
 agent-e2e run
-agent-e2e bench
 ```
 
-On a minimal Linux image use `python -m playwright install --with-deps chromium`.
-The run and bench commands launch a loopback server on an available port and stop it on exit.
-Open the printed `index.html` locally. No API key, remote test account or paid service
-is needed for these runs. `python -m agent_e2e` also works as the command prefix.
+On Linux, add `--with-deps` to the Playwright install command when the image
+needs browser packages. The run starts the local shop on a loopback port and
+writes an offline `index.html` report.
 
-### What the repair experiment measures
+## Explore and author
 
-`agent-e2e bench` uses a **predefined one-line reference patch** by default.
-It executes real browsers. Use `--candidate` to measure a coding agent's own edit.
-The two red pytest runs below are expected. The outer command exits zero only
-when every outcome and the guard check match.
-
-| Trial | Expected observation |
-| --- | --- |
-| Original + base | One print costs $36 after a 10% offer |
-| Original + changed button | The original click times out |
-| Candidate + base | Original behavior is preserved |
-| Candidate + changed button | Three separate processes all pass |
-| Candidate + faulty price | The total check alone fails, expected $36 and received $40 |
-| Deliberately altered expectation | Static review blocks the change before execution |
-
-Inspect `bench.json`, `change.diff` and the linked timelines. This is a small,
-controlled experiment. It gives no estimate of model success rates on other apps.
-
-## From one failure to scheduled maintenance
+Install the separate [Playwright CLI](https://github.com/microsoft/playwright-cli)
+for interactive exploration. Use a synthetic or explicitly authorized origin.
 
 ```sh
-agent-e2e index
-agent-e2e search "Add print click timeout" --db .agent-e2e/knowledge.npz
+agent-e2e serve --port 4173
+agent-e2e explore http://127.0.0.1:4173 --session offer --out artifacts/explore
+```
+
+The exploration command creates an isolated session, opens the origin, takes a
+snapshot and saves `exploration.json`. It does not copy browser state into a
+test.
+
+With an OpenAI-compatible generation endpoint configured through `AE_GENERATION_URL`,
+`AE_GENERATION_MODEL` and an environment-only key, generate and verify a case.
+
+```sh
+agent-e2e author "Reapplying PAPER10 keeps the discount at $4.00 and total at $36.00" \
+  --snapshot artifacts/explore/exploration.json \
+  --db .agent-e2e/knowledge.npz --out cases --verify
+```
+
+The author flow retrieves cited passages, asks for one JSON envelope, checks its
+AST and YAML contract, writes the pair, and optionally runs Chromium. A local
+fake requirement provider demonstrates the same boundary without Jira.
+
+```sh
+agent-e2e author-fake examples/fake-requirement.md --out cases --verify
+```
+
+## Run, triage, repair and maintain
+
+```sh
+agent-e2e run cases/test_offer.py --repeat 3
+agent-e2e triage artifacts/run-YYYYMMDD-HHMMSS-xxxxxx
+agent-e2e seed .agent-e2e/round-1
+agent-e2e run .agent-e2e/round-1/test_offer.py --variant drift
+agent-e2e guard src/agent_e2e/demo/test_offer.py .agent-e2e/round-1/test_offer.py
+agent-e2e bench --candidate .agent-e2e/round-1/test_offer.py
 agent-e2e maintain --variant intermittent --db .agent-e2e/knowledge.npz
 ```
 
-The first click fails and the retry passes. Both observations enter the review queue.
-The built-in example uses a deterministic locator rule. Add a [local model](docs/operations.md#local-model)
-to choose a control from cited notes and DOM evidence. The runner verifies the change in a temporary
-copy and requires three consecutive clean waves. The checkout stays untouched.
+The seed command is for a disposable copy. The original demo case remains
+unchanged. Guard permits locator-only edits. The bench includes a changed-button
+control and a faulty-price control. A candidate that hides the expected price
+failure is rejected. `maintain` keeps every attempt, treats missing or skipped
+cases as blocked, checks custom cleanup evidence, and requires three clean waves
+by default.
 
-![One unstable case among 103, three clean waves and 500 verified API cleanups](docs/maintenance.png)
+For an authorized Jenkins connection, follow an existing build or explicitly
+start one with the [operations guide](docs/operations.md). The client validates
+the returned count-only summary and never turns contradictory test evidence
+into green.
 
-This run used a local GGUF model, 5 workers and 10 shards. It covered three authored
-journeys and 100 quantity × offer combinations. The [operations guide](docs/operations.md)
-reproduces the workload, parallel repairs, data setup and Jenkins job. Use the
-[maintenance skill](.agents/skills/maintain-e2e/SKILL.md) for an agent-led run.
+## Evidence and boundaries
 
-## Try it with your coding agent
+Each operation can include before and after screenshots, a DOM outline, source
+location, timing and an append-only event record. Capture is disabled by default
+for custom origins. Synthetic input and local artifacts should be used for
+experiments.
 
-Use a coding agent that can read repository instructions, run local commands
-and edit files. Install the separate [Playwright CLI](https://github.com/microsoft/playwright-cli)
-for interactive exploration, for example with `npm install -g @playwright/cli`.
-Verify `playwright-cli --version`. The CLI may require a locally installed Chrome
-browser. Use your agent's own authentication. Never paste a key into the repo.
+The public project keeps these rules executable.
 
-Open this checkout in your agent. It can discover the skills under `.agents/skills/`
-or you can point it at the linked files directly. Try one task at a time.
+- Page Objects are not part of generated cases.
+- YAML steps and Python steps must stay aligned.
+- Business expected values are outside the repair edit whitelist.
+- API fixtures own setup and verified cleanup. UI assertions remain browser assertions.
+- Every case gets an independent browser context.
+- Sleeps cannot be used to mask readiness problems.
+- Product, environment, missing, skipped and cleanup-unknown states block release.
+- Locator proposals require a negative control where the built-in exercise provides one.
 
-**Author a new case**
+See [architecture](docs/architecture.md) for the layer model and the mapping from
+private capabilities to public abstractions. See [engineering notes](docs/engineering.md)
+for evidence and privacy details. See [operations](docs/operations.md) for
+parallel runs and Jenkins. The repository is MIT licensed and includes
+[security guidance](SECURITY.md).
 
-> Follow [.agents/skills/author-e2e/SKILL.md](.agents/skills/author-e2e/SKILL.md).
-> Explore the local shop. Add one print, apply PAPER10 twice and check that
-> the total stays $36.00. Write the YAML and Python files in cases/, run
-> them three times and show the evidence.
-
-**Repair an existing case**
-
-> Follow [.agents/skills/repair-e2e/SKILL.md](.agents/skills/repair-e2e/SKILL.md).
-> Use a fresh seeded copy to reproduce the drift variant. Investigate the
-> renamed control using Playwright CLI. Keep the price checks intact.
-> Run the candidate benchmark and explain which failures should remain.
-
-To reproduce that workflow yourself:
-
-```sh
-agent-e2e seed .agent-e2e/round-1
-agent-e2e run .agent-e2e/round-1/test_offer.py --variant drift
-# Inspect the report. Edit only the copied Python locator.
-agent-e2e guard src/agent_e2e/demo/test_offer.py .agent-e2e/round-1/test_offer.py
-agent-e2e bench --candidate .agent-e2e/round-1/test_offer.py
-```
-
-The seeded folder must be new. Keep [the original](src/agent_e2e/demo/test_offer.py)
-unchanged. `agent-e2e serve --variant drift` starts the corresponding app
-for manual exploration on port 4173. Stop it with Ctrl+C.
-
-**Maintain a suite**
-
-> Follow [.agents/skills/maintain-e2e/SKILL.md](.agents/skills/maintain-e2e/SKILL.md).
-> Run the intermittent shop with 3 workers and 6 shards. Explain the first failure
-> using the retrieved notes, check data cleanup and show the candidate diff.
-> Repeat on the faulty-price shop and explain the blocked result. Stay local.
-
-## Use it on another application
-
-Start with [a test](src/agent_e2e/demo/test_quantity.py) and its [plan](src/agent_e2e/demo/test_quantity.yaml).
-Put an adjacent `test_name.yaml` beside each `test_name.py`. Use a separate
-case ID per scenario. Supply your authorized origin explicitly.
-
-```sh
-agent-e2e run cases/test_search.py --base-url http://127.0.0.1:8080 --repeat 3
-agent-e2e triage artifacts/run-YYYYMMDD-HHMMSS-xxxxxx
-```
-
-Use the real printed directory in the second command. Add `--headed` to watch
-or `--timeout 8000` to change the Playwright timeout in milliseconds.
-`run` and `triage` exit 1 for a review queue or failed session. A mixture of
-passed and failed attempts is **unstable** even if the final attempt passed.
-Skips, incomplete runs and missing tests cannot yield a clean result.
-
-| File | Reader |
-| --- | --- |
-| `index.html` | Interactive timeline, screenshots, attempt and failure filters |
-| `summary.md` | Short review queue with source locations |
-| `run.json` | Test phases, browser signals, all attempts and operation-level checks |
-| `attempt-*/events.jsonl` | Append-only operation stream for that attempt |
-
-**Evidence is private by default in Git.** On a custom origin, image, DOM and
-value capture are off unless you pass `--capture`. Even metadata, labels and
-pytest output can be sensitive. Use synthetic data, keep evidence local and read
-[the capture limits](docs/engineering.md#privacy). The guard is a narrow source
-comparison. Only run trusted Python and review what a new locator really targets.
-
-## Development
+## Development checks
 
 ```sh
 ruff check .
 ruff format --check .
 python -m pytest -q
 agent-e2e bench
-python -m build
+python tools/release.py
 ```
 
-The [CI workflow](.github/workflows/ci.yml) runs the checks on a fresh
-environment. [Engineering notes](docs/engineering.md) cover the case contract,
-failure policy, repair boundaries and release checks.
+Do not publish run artifacts or modify an external issue from a local workflow.

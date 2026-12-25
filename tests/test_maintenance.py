@@ -37,6 +37,27 @@ def test_incomplete_group(tmp_path, exit_code, count, status):
     assert inspect_group([case], data, "group")[0]["status"] == "blocked"
 
 
+def test_custom_cleanup_without_fixture_signals_is_unknown_and_blocked(tmp_path):
+    case = prepare(None, tmp_path, 0)[0]
+    plan_path = case.file.with_suffix(".yaml")
+    plan = plan_path.read_text(encoding="utf-8")
+    plan_path.write_text(plan + "fixture: synthetic\n", encoding="utf-8")
+    record = {
+        "status": "passed",
+        "plan": {"id": case.key},
+        "ops": [],
+        "signals": [],
+        "phases": {"setup": "passed", "teardown": "passed"},
+    }
+    row = inspect_group(
+        [case],
+        {"attempts": [{"cases": [record]}], "exits": [0]},
+        "custom",
+        require_cleanup=True,
+    )[0]
+    assert row["cleanup"] == "unknown" and row["status"] == "blocked"
+
+
 def test_proposal_and_guard(tmp_path):
     case = next(c for c in prepare(None, tmp_path, 0) if c.key == "PRINT-01")
     code = case.file.read_text(encoding="utf-8")
