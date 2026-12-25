@@ -91,6 +91,8 @@ The check only sees the two files it is given. It cannot establish semantic
 equivalence, protect sibling files or sandbox untrusted code. Always inspect
 the entire diff. A selector that matches the wrong total can still be a literal
 locator. The experiment therefore requires a second check against a faulty app.
+A later proposal round receives the previous candidate and the extracted failure
+evidence, not just an outcome label.
 
 ### Walkthrough of the supplied exercise
 

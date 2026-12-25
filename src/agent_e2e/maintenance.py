@@ -89,11 +89,34 @@ def suggest(options, packet, source, cycle):
     return None
 
 
-def verify_edit(options, root, name, case, candidate, original, suite_root):
+def _failure_details(data):
+    details = []
+    for attempt in data.get("attempts", []):
+        for record in attempt.get("cases", []):
+            for op in record.get("ops", []):
+                if op.get("status") != "failed":
+                    continue
+                item = {
+                    "operation": op.get("id"),
+                    "step": op.get("step"),
+                    "kind": op.get("kind"),
+                    "label": op.get("label"),
+                    "source": op.get("source"),
+                    "error": op.get("error"),
+                }
+                for key in ("expected", "actual"):
+                    if key in op:
+                        item[key] = op[key]
+                details.append(item)
+    return details[:10]
+
+
+def check_edit(options, root, name, case, candidate, original, suite_root):
     if not isinstance(candidate, str) or not candidate or candidate == original:
-        return "no-proposal"
-    if not verdict(original, candidate)["allowed"]:
-        return "guard-blocked"
+        return "no-proposal", {}
+    decision = verdict(original, candidate)
+    if not decision["allowed"]:
+        return "guard-blocked", {"reason": decision["reason"]}
     accepted = False
     case.file.write_text(candidate, encoding="utf-8")
     try:
@@ -108,7 +131,7 @@ def verify_edit(options, root, name, case, candidate, original, suite_root):
             suite_root=suite_root,
         )
         if not verify["ok"]:
-            return "scope-failed"
+            return "scope-failed", {"failures": _failure_details(verify)}
         if not options.suite and not options.base_url and case.key == "PRINT-01":
             base = run_suite(
                 [str(case.file)],
@@ -117,6 +140,11 @@ def verify_edit(options, root, name, case, candidate, original, suite_root):
                 job_timeout=options.job_timeout,
                 suite_root=suite_root,
             )
+            if not base["ok"]:
+                return "control-failed", {
+                    "control": "base",
+                    "failures": _failure_details(base),
+                }
             negative = run_suite(
                 [str(case.file)],
                 root / name / "bug",
@@ -125,8 +153,11 @@ def verify_edit(options, root, name, case, candidate, original, suite_root):
                 quiet=True,
                 job_timeout=options.job_timeout,
             )
-            if not base["ok"] or not matches(negative, "regression", 1):
-                return "control-failed"
+            if not matches(negative, "regression", 1):
+                return "control-failed", {
+                    "control": "negative",
+                    "failures": _failure_details(negative),
+                }
         rel = case.file.relative_to(suite_root).as_posix()
         diff = difflib.unified_diff(
             original.splitlines(keepends=True),
@@ -136,10 +167,14 @@ def verify_edit(options, root, name, case, candidate, original, suite_root):
         )
         (root / name / "change.diff").write_text("".join(diff), encoding="utf-8")
         accepted = True
-        return "verified"
+        return "verified", {}
     finally:
         if not accepted:
             case.file.write_text(original, encoding="utf-8")
+
+
+def verify_edit(options, root, name, case, candidate, original, suite_root):
+    return check_edit(options, root, name, case, candidate, original, suite_root)[0]
 
 
 def repair_case(options, root, case, label, packet, used):
@@ -161,15 +196,24 @@ def repair_case(options, root, case, label, packet, used):
             try:
                 candidate = suggest(options, packet, original, n)
             except RuntimeError:
-                outcome = "adapter-failed"
+                outcome, detail = "adapter-failed", {}
             else:
-                outcome = verify_edit(options, root, folder, isolated, candidate, original, sandbox)
+                outcome, detail = check_edit(
+                    options, root, folder, isolated, candidate, original, sandbox
+                )
             results.append({"folder": folder, "result": outcome})
             if outcome == "verified":
                 return results, candidate
             if outcome in ("no-proposal", "guard-blocked", "adapter-failed"):
                 break
-            packet = {**packet, "previous_outcome": outcome}
+            packet = {
+                **packet,
+                "previous_outcome": outcome,
+                "previous_candidate": candidate,
+                "previous_failures": detail.get("failures", []),
+            }
+            if detail.get("control"):
+                packet["previous_control"] = detail["control"]
     return results, None
 
 
@@ -241,6 +285,7 @@ def maintain(root: Path, options):
                 folder = root / label
                 folder.mkdir()
                 save_json(folder / "brief.json", packet)
+                repairable = row["reason"] == "locator-review" and row["status"] != "blocked"
                 issue = {
                     "id": case.key,
                     "feature": case.feature,
@@ -249,13 +294,16 @@ def maintain(root: Path, options):
                     "reason": row["reason"],
                     "status": row["status"],
                     "references": [f"{s['file']}#L{s['line']}" for s in packet["sources"]],
-                    "result": "review",
+                    "result": "review" if repairable else "suspended",
                     "attempts": [],
                 }
                 state["issues"].append(issue)
-                pending.append((case, issue, packet))
+                pending.append((case, issue, packet, repairable))
             save()
             if repairs > options.rounds or batch["problems"] or not pending:
+                return stop("blocked")
+            repairable = [item for item in pending if item[3]]
+            if not repairable:
                 return stop("blocked")
             patches = {}
             with ThreadPoolExecutor(max_workers=options.repair_workers) as pool:
@@ -269,8 +317,7 @@ def maintain(root: Path, options):
                         packet,
                         attempts.get(case.key, 0),
                     ): (case, issue)
-                    for case, issue, packet in pending
-                    if issue["reason"] == "locator-review" and issue["status"] != "blocked"
+                    for case, issue, packet, _ in repairable
                 }
                 for job in as_completed(jobs):
                     case, issue = jobs[job]
@@ -285,9 +332,9 @@ def maintain(root: Path, options):
                         if candidate is not None:
                             patches[case.file] = candidate
                     save()
-            if any(issue["result"] != "verified" for _, issue, _ in pending):
-                return stop("blocked")
             for file, candidate in patches.items():
                 file.write_text(candidate, encoding="utf-8")
+            if any(issue["result"] != "verified" for _, issue, _, _ in repairable):
+                return stop("blocked")
 
     return stop("blocked")

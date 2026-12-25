@@ -150,3 +150,86 @@ def test_complete_loop(tmp_path, capsys):
         for href in page.locator("a").evaluate_all("items=>items.map(a=>a.getAttribute('href'))"):
             assert (root / Path(href)).is_file()
         browser.close()
+
+
+def test_suspended_issue_keeps_verified_patch_and_retry_feedback(tmp_path, monkeypatch):
+    suite = tmp_path / "suite"
+    suite.mkdir()
+    for name in ("test_offer.py", "test_offer.yaml"):
+        (suite / name).write_bytes((DEMO / name).read_bytes())
+    (suite / "test_product.py").write_text(
+        "def test_wrong_total(ui):\n"
+        "    page = ui.page\n"
+        '    with ui.step("verify"):\n'
+        '        ui.open("/")\n'
+        '        ui.check_text(page.get_by_test_id("total"), "$999.00", "Total")\n',
+        encoding="utf-8",
+    )
+    (suite / "test_product.yaml").write_text(
+        "id: PRINT-99\n"
+        "title: Product failure control\n"
+        "steps:\n"
+        "  - id: verify\n"
+        "    text: Check a deliberately wrong total.\n",
+        encoding="utf-8",
+    )
+    log = tmp_path / "adapter.jsonl"
+    adapter = tmp_path / "adapter.py"
+    adapter.write_text(
+        """import json, os, sys
+
+packet = json.load(sys.stdin)
+with open(os.environ["AE_TEST_ADAPTER_LOG"], "a", encoding="utf-8") as handle:
+    handle.write(json.dumps({
+        "round": packet["round"],
+        "previous_candidate": packet.get("previous_candidate"),
+        "previous_failures": packet.get("previous_failures"),
+    }) + "\\n")
+old = 'page.get_by_role("button", name="Add to basket")'
+if packet["round"] == 1:
+    candidate = packet["source"].replace(old, 'page.get_by_test_id("missing-control")')
+else:
+    assert "missing-control" in (packet.get("previous_candidate") or "")
+    failures = packet.get("previous_failures") or []
+    assert failures and failures[0]["kind"] == "click"
+    candidate = packet["source"].replace(old, 'page.get_by_test_id("buy-print")')
+print(json.dumps({"decision": "repair", "candidate": candidate}))
+""",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("AE_TEST_ADAPTER_LOG", str(log))
+    code = main(
+        [
+            "maintain",
+            "--suite",
+            str(suite),
+            "--variant",
+            "drift",
+            "--workers",
+            "1",
+            "--shards",
+            "1",
+            "--rounds",
+            "2",
+            "--probe",
+            "1",
+            "--out",
+            str(tmp_path / "out"),
+            "--proposer",
+            str(adapter),
+        ]
+    )
+    assert code == 1
+    root = next((tmp_path / "out").glob("maintenance-*"))
+    state = json.loads((root / "maintenance.json").read_text(encoding="utf-8"))
+    assert state["status"] == "blocked"
+    assert state["summary"]["repaired"] == 1
+    assert state["summary"]["suspended"] >= 1
+    final = {row["id"]: row for row in state["waves"][-1]["cases"]}
+    assert final["PRINT-01"]["status"] == "passed"
+    assert final["PRINT-99"]["status"] == "failed"
+    rounds = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert [item["round"] for item in rounds] == [1, 2]
+    assert "missing-control" in rounds[1]["previous_candidate"]
+    assert rounds[1]["previous_failures"][0]["kind"] == "click"
+    assert next(root.rglob("change.diff")).is_file()

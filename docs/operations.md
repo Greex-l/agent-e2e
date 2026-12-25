@@ -57,6 +57,11 @@ check. For the built-in offer, check the healthy baseline and the deliberately
 faulty $40 receipt. Only the $36 total assertion may fail on the negative control.
 Custom suites need independent negative controls of their own.
 
+Product, environment and blocked cases are recorded as `suspended`; verified locator
+patches still advance to the combined recheck, and any suspended item prevents a
+verified verdict. A later proposal round receives the previous candidate and its
+failure evidence.
+
 | Artifact | Purpose |
 | --- | --- |
 | `maintenance.json` and `progress.md` | Current local state, all issues and timings |

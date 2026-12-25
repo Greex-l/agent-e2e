@@ -90,6 +90,7 @@ def propose(packet, selector=predict):
             choices[name] = el
     if not 1 <= len(choices) <= 12:
         return review
+    previous_candidate = packet.get("previous_candidate")
     context = {
         "notes": notes,
         "action": event["label"],
@@ -97,6 +98,10 @@ def propose(packet, selector=predict):
         "failed_locator": ast.get_source_segment(code, old),
         "controls": list(choices.values()),
         "previous_outcome": packet.get("previous_outcome"),
+        "previous_candidate": (
+            previous_candidate[-2000:] if isinstance(previous_candidate, str) else None
+        ),
+        "previous_failures": packet.get("previous_failures"),
     }
     prompt = (
         json.dumps(context, ensure_ascii=False)

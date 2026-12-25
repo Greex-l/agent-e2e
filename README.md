@@ -64,8 +64,8 @@ agent-e2e explore http://127.0.0.1:4173 --session offer --out artifacts/explore
 ```
 
 The exploration command creates an isolated session, opens the origin, takes a
-snapshot and saves `exploration.json`. It does not copy browser state into a
-test.
+snapshot, closes its session and saves `exploration.json`. It does not copy
+browser state into a test.
 
 With an OpenAI-compatible generation endpoint configured through `AE_GENERATION_URL`,
 `AE_GENERATION_MODEL` and an environment-only key, generate and verify a case.
@@ -77,8 +77,10 @@ agent-e2e author "Reapplying PAPER10 keeps the discount at $4.00 and total at $3
 ```
 
 The author flow retrieves cited passages, asks for one JSON envelope, checks its
-AST and YAML contract, writes the pair, and optionally runs Chromium. A local
-fake requirement provider demonstrates the same boundary without Jira.
+AST and YAML contract, writes the pair, and optionally runs Chromium. `author-fake`
+uses the same generation endpoint and swaps only the requirement source: it reads
+a local Markdown or JSON file instead of Jira and keeps the requirement key and
+title in the generated plan.
 
 ```sh
 agent-e2e author-fake examples/fake-requirement.md --out cases --verify
@@ -117,7 +119,8 @@ experiments.
 
 The public project keeps these rules executable.
 
-- Page Objects are not part of generated cases.
+- Page Objects are not part of generated cases; a UI operation reaches a raw
+  Playwright locator within at most two file hops (the two-open rule).
 - YAML steps and Python steps must stay aligned.
 - Business expected values are outside the repair edit whitelist.
 - API fixtures own setup and verified cleanup. UI assertions remain browser assertions.

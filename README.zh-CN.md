@@ -59,8 +59,8 @@ agent-e2e serve --port 4173
 agent-e2e explore http://127.0.0.1:4173 --session offer --out artifacts/explore
 ```
 
-explore 会创建独立 session，打开 origin，执行 snapshot 并保存 `exploration.json`。
-浏览器状态不会复制进测试。
+explore 会创建独立 session，打开 origin，执行 snapshot，关闭 session 并保存
+`exploration.json`。浏览器状态不会复制进测试。
 
 设置 `AE_GENERATION_URL`、`AE_GENERATION_MODEL` 和仅存在于环境中的 Key 后，可以生成并
 验证用例。
@@ -72,8 +72,8 @@ agent-e2e author "重复应用 PAPER10 后折扣仍为 $4.00，总价仍为 $36.
 ```
 
 author 会检索带引用的段落，请求一个 JSON 封装，检查 AST 和 YAML 契约，写出成对文件，
-并可选地启动 Chromium 验证。仓库还用本地 fake requirement provider 演示同一边界，
-不接入 Jira。
+并可选地启动 Chromium 验证。`author-fake` 使用同一个生成端点，只替换需求来源：从本地
+Markdown 或 JSON 文件读取需求而不接入 Jira，并保留需求 key 和 title。
 
 ```sh
 agent-e2e author-fake examples/fake-requirement.md --out cases --verify
@@ -106,7 +106,7 @@ origin 默认关闭采集。实验应使用合成输入和本地 artifacts。
 
 公开版将这些规则做成可执行约束。
 
-- 生成用例不使用 Page Object。
+- 生成用例不使用 Page Object；任一 UI 操作最多打开两个文件就要落到裸 Playwright 定位器（两开法则）。
 - YAML steps 和 Python steps 必须一一对应。
 - 业务期望值不在修复白名单内。
 - API fixture 负责造数和验证清理，UI 断言仍必须在浏览器中完成。

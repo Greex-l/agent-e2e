@@ -37,6 +37,7 @@ def checkpoint(root: Path, state: dict, ci_summary: Path | None):
         waves=len(waves),
         issues=len(issues),
         repaired=sum(i["result"] == "verified" for i in issues),
+        suspended=sum(i["result"] == "suspended" for i in issues),
         unstable=sum(i["status"] == "unstable" for i in issues),
         created=sum(r["created"] for r in rows),
         cleaned=sum(r["cleaned"] for r in rows),

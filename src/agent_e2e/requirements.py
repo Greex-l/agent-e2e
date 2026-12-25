@@ -1,7 +1,10 @@
 """Provider contracts for a local requirement-to-case workflow.
 
-The public project deliberately ships a fake provider. Integrations such as
-Jira can implement the same small interfaces in a private environment without
+The public CLI wires RequirementProvider into the author flow and accepts a
+KnowledgeProvider-shaped search object. The other protocols are reserved
+contracts for private integrations; the public implementation uses the local
+filesystem, knowledge index and report writer directly. Integrations such as
+Jira can implement the same interfaces in a private environment without
 bringing their credentials or transport details into this repository.
 """
 

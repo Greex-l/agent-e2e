@@ -77,8 +77,22 @@ Keep labels static and non-sensitive. Checks return a boolean and accumulate
 failures. Actions fail immediately. Keep independent checks running. If a missing
 element makes subsequent work impossible, stop the case with a clear hard failure.
 Use web-first checks, explicit accessible names and narrow locators. Avoid
-sleeps, index guessing and generated CSS classes. Keep shared helpers local to
-a feature and use them only when two scenarios need the same behavior.
+sleeps, index guessing and generated CSS classes.
+
+### Architecture brakes
+
+Keep cases direct; the author validator enforces the first three rules for
+generated cases.
+
+- One scenario per file, one pytest function, ordered `with ui.step(...)` blocks
+  matching the YAML plan.
+- No Page Objects or UI Flow classes. Call Playwright locators through `ui`.
+- No cross-feature imports. Shared helpers belong to one feature and are added
+  only when two scenarios need the same behavior.
+- Two-open rule: from any UI operation in a case, opening at most two files must
+  reach a raw Playwright locator (case → helper → raw locator). If it takes more,
+  refactor before adding another case.
+- No sleeps, subprocesses, network calls or arbitrary code in generated cases.
 
 Read `src/agent_e2e/scenarios/test_basket.py` and the adjacent plan for
 a real HTTP setup example. The built-in `saved_basket` fixture belongs

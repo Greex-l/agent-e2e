@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from agent_e2e.author import author, validate_case
+from agent_e2e.author import author, author_from_requirement, validate_case
+from agent_e2e.requirements import Requirement
 
 GOOD = {
     "id": "PRINT-04",
@@ -47,19 +48,56 @@ def test_author_rejects_unsafe_payload(change):
         validate_case({**GOOD, **change})
 
 
-def test_author_requires_ordered_yaml_steps_and_bounded_opens():
+def test_author_requires_ordered_yaml_steps_and_rejects_page_objects():
     mismatch = {
         **GOOD,
         "python": GOOD["python"].replace('ui.step("open")', 'ui.step("wrong")'),
     }
     with pytest.raises(ValueError, match="IDs"):
         validate_case(mismatch)
-    too_many = {
+    page_object = {
         **GOOD,
-        "python": GOOD["python"].replace(
-            'ui.check_text(page.get_by_test_id("total"), "$36.00", "Total")',
-            'ui.open("/a")\n        ui.open("/b")\n        ui.open("/c")',
-        ),
+        "python": "class OfferPage:\n    pass\n\ndef test_print_total(ui):\n    pass\n",
     }
-    with pytest.raises(ValueError, match="two pages"):
-        validate_case(too_many)
+    with pytest.raises(ValueError, match="forbidden declaration"):
+        validate_case(page_object)
+
+
+def test_author_from_requirement_keeps_key_and_title(tmp_path):
+    class Provider:
+        def get(self, key=None):
+            assert key is None
+            return Requirement("PRINT-04", "Check the print total", "discount total")
+
+    class Client:
+        def chat(self, messages, model):
+            assert "PRINT-04" in messages[1]["content"]
+            assert "Check the print total" in messages[1]["content"]
+            return json.dumps(GOOD)
+
+    py, yaml, _ = author_from_requirement(Provider(), None, tmp_path, Client(), "demo")
+    assert py.is_file() and yaml.is_file()
+
+    class WrongClient:
+        def chat(self, messages, model):
+            return json.dumps({**GOOD, "title": "Rewritten title"})
+
+    with pytest.raises(ValueError, match="requirement"):
+        author_from_requirement(Provider(), None, tmp_path / "other", WrongClient(), "demo")
+
+
+def test_author_uses_injected_knowledge_provider(tmp_path):
+    seen = []
+
+    class Knowledge:
+        def search(self, query, limit=3):
+            seen.append((query, limit))
+            return [{"file": "note.md", "line": 1, "text": "Keep the total at $36.00."}]
+
+    class Client:
+        def chat(self, messages, model):
+            assert "note.md#L1" in messages[1]["content"]
+            return json.dumps(GOOD)
+
+    author("discount total", tmp_path, Client(), "demo", knowledge=Knowledge())
+    assert seen == [("discount total", 5)]

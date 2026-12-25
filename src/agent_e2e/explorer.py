@@ -32,7 +32,8 @@ def explore(origin: str, output: Path, session: str = "agent-e2e"):
     ]
     records = []
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}
-    for command in commands:
+
+    def run(command):
         result = subprocess.run(command, text=True, encoding="utf-8", capture_output=True, env=env)
         records.append(
             {
@@ -42,10 +43,20 @@ def explore(origin: str, output: Path, session: str = "agent-e2e"):
                 "stderr": result.stderr[-20_000:],
             }
         )
-        if result.returncode:
+        return result
+
+    try:
+        for command in commands:
+            result = run(command)
+            if result.returncode:
+                raise RuntimeError(f"Playwright CLI failed during {command[2]}")
+    finally:
+        try:
+            run([executable, f"-s={session}", "close"])
+        except OSError:
+            pass
+        finally:
             transcript.write_text(
                 json.dumps(records, indent=2, ensure_ascii=False), encoding="utf-8"
             )
-            raise RuntimeError(f"Playwright CLI failed during {command[2]}")
-    transcript.write_text(json.dumps(records, indent=2, ensure_ascii=False), encoding="utf-8")
     return transcript
