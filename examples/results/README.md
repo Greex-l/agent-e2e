@@ -1,9 +1,9 @@
 # Curated local results
 
-Sanitized subset of real local runs on 2026-12-25 against the synthetic shop and
-loopback portal. The full artifact folders are large because they keep every
+Curated subset of local runs recorded on 2026-12-25 against the synthetic shop
+and loopback portal. The full artifact folders are large because they keep every
 attempt and screenshot, so only a small representative set is committed here.
-No credentials, private URLs or private identifiers are included.
+No credentials, internal URLs or internal identifiers are included.
 
 | Sample | What it shows | Files |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Observed summary:
 - Hybrid evaluation: vector top-1 0.75 / hit@3 0.875 / MRR 0.812 / fresh page 0;
   hybrid 0.875 / 0.875 / 0.896 / fresh page 1; hybrid+rerank 0.75 / 0.875 / 0.833 /
   fresh page 1.
-- Full test suite: 119 tests passed.
+- Full test suite: 187 tests passed (refreshed on 2026-12-26).
 - Bench: 5/5 controls matched.
 
 The `run/` sample is self-contained. The other samples are selected evidence files

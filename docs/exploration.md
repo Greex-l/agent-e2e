@@ -2,10 +2,9 @@
 
 [Architecture](architecture.md) · [Conventions](architecture.md#conventions-and-provenance) · [Quick start](../README.md)
 
-This note describes the design of the private exploration subsystem that informed
-Agent E2E. It is a design reference, not a claim that the public repository ships
-the subsystem. No private URLs, identifiers, accounts, data or measurements are
-included.
+This note describes the exploration subsystem design background and its public
+boundary. It keeps the design lessons of a long-flow exploration agent without
+internal URLs, identifiers, accounts, data or measurements.
 
 ## Public boundary
 
@@ -74,7 +73,7 @@ only a validated handoff as snapshot input. A blocked, incomplete or tampered
 handoff is rejected before authoring.
 
 A real deployment can inject its own model and browser CLI behind the same
-state and handoff contract; no private gateway or account is required or
+state and handoff contract; no remote gateway or account is required or
 included.
 
 ### Local checkpoint and resume
@@ -96,10 +95,10 @@ browser context and continues within the new step budget. This is a local,
 finite recovery mechanism. It does not provide a daemon, remote browser or
 cross-machine session store.
 
-## Private design
+## Design background
 
-The private system kept a separate exploration agent for long flows that were
-expensive to supervise interactively. The agent was a hybrid state graph:
+The originating system kept a separate exploration agent for long flows that
+were expensive to supervise interactively. The agent was a hybrid state graph:
 language-model nodes proposed the next action while deterministic nodes handled
 login, gates and completion.
 

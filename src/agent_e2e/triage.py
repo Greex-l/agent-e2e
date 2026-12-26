@@ -7,7 +7,6 @@ POLICIES = {
     "locator drift": "allow-locator-candidate",
     "readiness race": "readiness-only-review",
     "dropped request": "suspend-issue",
-    "pagination state": "suspend-issue",
     "API fixture": "block-release-check-cleanup",
     "environment outage": "suspend-issue",
     "product regression": "keep-red-forbid-assertion-edit",
@@ -99,7 +98,7 @@ def diagnose_flaky(row: dict[str, Any], case) -> FlakyDiagnosis:
         if active_signals.get("requestfailed") and not active_signals.get("server_error"):
             return make("dropped request", 0.7)
         return make("product regression", 0.8)
-    if kind in {"click", "fill", "press", "select", "hover"}:
+    if kind in {"click", "fill"}:
         if category in {"intercepted", "detached", "not-actionable"}:
             return make("readiness race", 0.8)
         if error == "TimeoutError" or category in {"timeout", "strict-mode"}:

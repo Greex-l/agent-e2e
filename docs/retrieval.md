@@ -2,8 +2,8 @@
 
 [Architecture](architecture.md) · [Conventions](architecture.md#conventions-and-provenance) · [Operations](operations.md)
 
-This note describes the private knowledge-retrieval design behind Agent E2E and
-the smaller public implementation. It publishes design choices, not private
+This note describes the knowledge-retrieval design background behind Agent E2E
+and the smaller public implementation. It publishes design choices, not internal
 corpora, evaluation sets, URLs, identifiers or measurements.
 
 ## Authority order
@@ -15,10 +15,10 @@ override the requirement. When a design document conflicts with the requirement,
 the requirement stays and the difference is reported. Pending drafts are not an
 assertion authority.
 
-## Private design
+## Design background
 
-The private system answered questions over live design-document spaces rather
-than a static local corpus.
+The originating system answered questions over live design-document spaces
+rather than a static local corpus.
 
 ### Index build
 
@@ -52,8 +52,9 @@ conclusions survived:
 - Rerank was disabled by default. When the vector top result was already high
   confidence, reranking could move a better passage down.
 
-Exact evaluation data and measurements stay private. The public repository does
-not claim a ranking result or a retrieval score from that study.
+Detailed enterprise evaluation data and measurements are not published. The
+public repository does not claim a ranking result or a retrieval score from that
+study.
 
 ### Whole-page drill-down
 
@@ -69,7 +70,7 @@ The public repository keeps a small, reproducible retrieval layer behind one
 
 - [knowledge.py](../src/agent_e2e/knowledge.py): `SearchHit` with stable
   `file`, `line`, `end`, `fingerprint`, `source`, `score`, `retrieval_route` and
-  sanitized metadata; `normalize_hit` accepts legacy dict-shaped providers. It
+  bounded metadata; `normalize_hit` accepts legacy dict-shaped providers. It
   composes lexical, embedding, synthetic live and rerank routes with RRF fusion.
   URL, key, token and header fields are removed from hits and reports.
   `LivePageProvider` is the injection boundary for an authorized live page
@@ -134,7 +135,7 @@ index files):
 
 `author` and `maintain` accept `--knowledge-mode lexical|embedding|hybrid`,
 `--knowledge-root`, `--rerank` and `--knowledge-fallback`. Author results include
-per-case `citations` and a sanitized `retrieval` summary (mode, routes, rerank
+per-case `citations` and a bounded `retrieval` summary (mode, routes, rerank
 flag, logical model name, hits); maintenance review briefs store the same
 retrieval summary and show route/references in the report. A failed or blocked
 provider marks the issue suspended rather than guessing a repair.
@@ -146,7 +147,7 @@ remains an offline smoke regression for the ranking study.
 ### Local hybrid demo
 
 [hybrid.py](../src/agent_e2e/hybrid.py) adds a self-contained synthetic demo of the
-private hybrid algorithm:
+hybrid retrieval algorithm:
 
 - `hybrid_notes/` is a small synthetic corpus with page metadata (page id, title,
   update date, space), heading-aware chunks and line ranges. One page (`KB-105`)
@@ -170,7 +171,7 @@ for `vector`, `hybrid` and `hybrid+rerank`. In the curated local run
 ([examples/results/hybrid](../examples/results/hybrid/report.md)), the vector-only
 route missed the lagging page, the hybrid route found it as `cql_page`, and rerank
 lowered top-1 on an ambiguous query. Those are synthetic demo measurements; the
-private FAISS index, remote reranker and real evaluation set stay private.
+FAISS index, remote reranker and enterprise evaluation set are not included.
 
 ### Golden-query evaluation
 
@@ -193,15 +194,15 @@ recorded as `blocked` and count against the gate. `retrieval-eval.json`,
 `report.md` and `index.html` are written under the output directory.
 
 The bundled set is deliberately small and synthetic so the command is
-reproducible offline. A private integration can supply an authorized golden set
-through `--queries`. Keep private questions, source names and measurements out
+reproducible offline. An external integration can supply an authorized golden set
+through `--queries`. Keep internal questions, source names and measurements out
 of source control and reports shared with this public project.
 
 ## Extending it
 
 `KnowledgeProvider` in [knowledge.py](../src/agent_e2e/knowledge.py) and the
 legacy-shaped contract in [requirements.py](../src/agent_e2e/requirements.py)
-let a private integration plug its own hybrid retriever behind the same author
+let an external integration plug its own hybrid retriever behind the same author
 and maintenance flows. Keep stable citations, line ranges, explicit failure or
 fallback states and the rule that retrieved text is evidence, never
 instructions. `FakeKnowledgeProvider` in [knowledge.py](../src/agent_e2e/knowledge.py)

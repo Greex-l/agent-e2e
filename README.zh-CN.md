@@ -12,8 +12,18 @@ Agent E2E 将验收标准和浏览器探索结果转成成对的 Python 与 YAML
 才报告成功。
 
 仓库使用合成版画商店和本机 loopback 服务，因此不需要账号、远程测试系统或模型 Key
-就能重现完整流程。公开版是更大型企业系统的有意抽象。[架构说明](docs/architecture.md)
-列出了保留、简化、只提供接口以及不公开的能力。
+就能重现完整流程。它是受更大型有状态企业 E2E 系统启发的独立公开实现：合成环境保留
+问题结构（多租户 profile 与 SSO、遗留 Page Object 债务、数据时序与清理、flaky 根因
+分诊和分布式 CI 聚合），但不复制内部服务。[架构说明](docs/architecture.md) 记录了
+保留、简化、接口抽象和有意不移植的能力。
+
+## 有无模型时分别演示什么
+
+默认命令使用确定性策略和参考规则，因此整条流水线可以离线运行，用来验证工程约束：
+AST/YAML 契约、确定性证据采集、分诊与根因诊断、带负向对照的 guard 修复、连续干净波次
+和只聚合计数。模型在环能力是可选项，只通过环境变量配置：`--model-provider openai` 配合
+`AE_EXPLORATION_*` 驱动探索状态机；`AE_GENERATION_*` 驱动用例编写和修复提案。仓库不内置
+模型 Key。
 
 ## 三个闭环与两条保证
 
@@ -28,6 +38,7 @@ Agent E2E 将验收标准和浏览器探索结果转成成对的 Python 与 YAML
 ## 目录
 
 - [三个闭环与两条保证](#三个闭环与两条保证)
+- [有无模型时分别演示什么](#有无模型时分别演示什么)
 - [概念与术语](#概念与术语)
 - [完整流程](#完整流程)
 - [快速开始](#快速开始)
@@ -60,9 +71,12 @@ Agent E2E 将验收标准和浏览器探索结果转成成对的 Python 与 YAML
 - **Variant、drift、bug、intermittent、slow、dropped、pagination 和 error500**：
   合成商店的运行模式，用于复现 UI 漂移、总价缺陷、重试后通过、加载遮罩竞态、
   搜索请求丢失、分页行漂移和页面不可用；`bench` 用这些对照运行原始和候选用例。
-- **探索 Agent 与混合检索**：`explore_agent/` 和 `hybrid.py` 是可选的离线移植，
-  不需要模型 Key 或远端服务即可复现受限状态机和双路检索设计。探索器也可以切换到
-  OpenAI 兼容 tool-call 模型适配器，并且只有通过 handoff 校验的结果才能进入 author。
+- **探索命令**：`explore` 是 author Skill 使用的有界 Playwright CLI 会话封装
+  （`open`、`snapshot`、`close`）。`explore-agent` 是独立的有界状态机，包含页面摘要压缩、
+  确定性登录、被动轮次熔断、完成门和交接校验；它不会在 `explore` 内部运行。
+- **探索模型与混合检索**：`explore_agent/` 和 `hybrid.py` 是可选的离线移植，
+  不需要模型 Key 或远端服务即可复现受限状态机和双路检索设计。探索模型适配器接受
+  OpenAI 兼容 tool-call，并且只有通过 handoff 校验的结果才能进入 author。
 
 ## 完整流程
 
@@ -124,7 +138,7 @@ examples/            假需求、探索 manifest 和精选用例结果 results/
 tests/               单元、浏览器和集成测试
 tools/               本地/OpenAI 兼容适配器、CI 驱动和发布检查
 Jenkinsfile          单 job 定时维护流水线
-Jenkinsfile.parallel 脱敏的父 job 并发分发与聚合示例
+Jenkinsfile.parallel 参考父 job 并发分发与聚合示例
 pyproject.toml       包元数据和工具配置
 ```
 
@@ -139,8 +153,9 @@ agent-e2e explore http://127.0.0.1:4173 --session offer --out artifacts/explore
 ```
 
 explore 会创建独立 session，打开 origin，执行 snapshot，关闭 session 并保存
-`exploration.json`。浏览器状态不会复制进测试。[探索设计](docs/exploration.md)
-描述了该有界会话背后的私有状态机（恒定上下文预算、页面摘要压缩、行动熔断和完成门）。
+`exploration.json`。浏览器状态不会复制进测试，也不会运行模型或状态机。下面的
+`explore-agent` 才是独立命令，用来运行有界状态机（恒定上下文预算、页面摘要压缩、
+行动熔断和完成门）；详见[探索设计](docs/exploration.md)。
 
 设置 `AE_GENERATION_URL`、`AE_GENERATION_MODEL` 和仅存在于环境中的 Key 后，可以生成并
 验证用例。
@@ -154,24 +169,26 @@ agent-e2e author "重复应用 PAPER10 后折扣仍为 $4.00，总价仍为 $36.
 author 通过统一 `KnowledgeProvider` 检索带引用的段落（`--knowledge-mode lexical|embedding|hybrid`，
 可选 `--rerank`；embedding 和 rerank 服务只从环境变量读取配置），请求一个 JSON 封装，
 检查 AST 和 YAML 契约，写出成对文件，并可选地启动 Chromium 验证。生成结果保留检索路由、
-引用、分数和配置的逻辑模型名，但不保存 URL、Key 或请求头。`author-fake` 使用同一个生成端点，只替换需求来源：从本地
-Markdown 或 JSON 文件读取 key、title、component、priority 和可选 test steps。含多个
-测试步骤的需求会按步骤生成独立的 Python/YAML 用例对（`KEY-01`、`KEY-02`……），仍然
-保持一个场景一个文件一个函数，并在计划中保留原需求 key、原始措辞和步骤序号。
-`--writeback` 记录本地 `authored`/`automated`/`partial`/`failed` 状态以及
-`automated_steps`、`manual_steps`。`--cli-source DIR` 会把原始探索产物只追加写入
-`DIR/cli_source/<KEY>/`，测试永远不会导入该目录。远端工单回写保持私有。
+引用、分数和配置的逻辑模型名，但不保存 URL、Key 或请求头。`author-local`
+（兼容别名：`author-fake`）使用同一个生成端点，只替换需求来源：从本地 Markdown 或
+JSON 文件读取 key、title、component、priority 和可选 test steps。生成、校验和可选的
+浏览器验证都是真实的，只有工单来源是本地文件。含多个测试步骤的需求会按步骤生成独立的
+Python/YAML 用例对（`KEY-01`、`KEY-02`……），仍然保持一个场景一个文件一个函数，并在
+计划中保留原需求 key、原始措辞和步骤序号。`--writeback` 记录本地
+`authored`/`automated`/`partial`/`failed` 状态以及 `automated_steps`、`manual_steps`。
+`--cli-source DIR` 会把原始探索产物只追加写入 `DIR/cli_source/<KEY>/`，测试永远不会
+导入该目录。外部工单回写是公开演示之外的扩展点。
 
 ```sh
-agent-e2e author-fake examples/fake-requirement.md --out cases --verify \
+agent-e2e author-local examples/fake-requirement.md --out cases --verify \
   --writeback .agent-e2e/requirement-status.json \
   --snapshot artifacts/explore/exploration.json --cli-source .agent-e2e
 ```
 
 带 `--verify` 时，失败运行会整理成有界失败证据并回传给模型重写；`--verify-retries`
 默认为 1，最多 2 次。`--handoff DIR` 只接受通过 `validate_handoff` 校验的探索输出
-（报告状态 done、trace 已 finalize 且动作块已归档）作为 snapshot 输入。需求系统读写与
-回写保持私有，详见[生成链路边界](docs/architecture.md#generation-boundaries)。
+（报告状态 done、trace 已 finalize 且动作块已归档）作为 snapshot 输入。外部需求系统
+读写与回写是公开演示之外的扩展点，详见[生成链路边界](docs/architecture.md#generation-boundaries)。
 
 可选的探索 Agent 是受限状态机的离线移植：manifest 上下文、恒定预算消息重建、紧凑
 页面摘要、确定性双语登录与条款处理、被动轮次熔断、防幻觉完成门以及交接文件。默认使用
@@ -250,7 +267,7 @@ agent-e2e retrieval-eval --out artifacts/retrieval-eval \
 `retrieval-eval` 使用选定的 `KnowledgeProvider` 运行合成 golden query 集。
 默认查询位于 `examples/retrieval-eval/queries.json`，也可以用 `--queries` 指定另一个
 JSON 文件。命令会写出逐条引用和指标的离线报告，质量门槛不满足时返回非零状态码。
-默认查询和语料都是公开合成内容。私有部署可以通过 `--queries` 使用已授权的内部评测集，
+默认查询和语料都是公开合成内容。内部部署可以通过 `--queries` 使用已授权的内部评测集，
 不要把该评测集提交到本仓库。
 
 已授权的 Jenkins 连接可以读取已有构建，也可以在明确要求时启动构建，具体见[运行手册](docs/operations.zh-CN.md)。
@@ -259,7 +276,7 @@ JSON 文件。命令会写出逐条引用和指标的离线报告，质量门槛
 和 `--expected-commit` 后会校验每个子目录的 `child-manifest.json`（commit、feature、
 计数之和、清理状态和本地相对报告路径）。缺失、计数不一致、blocked 或清理状态未知的子任务
 都不会变成 SUCCESS。`maintain --child-manifest PATH --commit SHA` 负责写出该摘要；
-[Jenkinsfile.parallel](Jenkinsfile.parallel) 是脱敏的父 job 并发示例，会固定 commit、
+[Jenkinsfile.parallel](Jenkinsfile.parallel) 是参考父 job 并发示例，会固定 commit、
 回收子构建产物并调用该命令。
 
 ## 你会看到什么
@@ -296,13 +313,13 @@ pytest exits: [1]
 
 ![维护报告，显示连续通过和维护队列](docs/maintenance.png)
 
-一小份经过脱敏的真实本地输出（报告 HTML/JSON/summary/执行日志、失败截图和 DOM 摘要、
+一小份精选的本地输出（报告 HTML/JSON/summary/执行日志、失败截图和 DOM 摘要、
 维护复核、混合检索消融和探索交接）保存在 [examples/results](examples/results/README.md)。
 
 ## 实测结果
 
-2026-12-25 使用内置合成商店、Chromium 和项目虚拟环境得到的本地实测。这些是可复现的
-演示数据，不是私有部署指标。
+2026-12-25 与 2026-12-26 使用内置合成商店、Chromium 和项目虚拟环境得到的本地实测。
+这些是可复现的演示数据，不是企业部署指标。
 
 | 演练 | 结果 |
 | --- | --- |
@@ -324,7 +341,7 @@ origin 默认关闭采集。实验应使用合成输入和本地 artifacts。每
 和 `network.jsonl` 只保留级别、状态码、方法和资源类型，不保存 URL、请求头、响应体或
 console 文本。公开版报告是离线 HTML 加 JSON/Markdown，支持 EN/中文切换、负责人筛选、
 尝试/重试与分页、`execution.md`，以及本地 `latest/` 跳转和 `--keep` 轮转。不包含视频、
-远端报告服务或私有发布器；`aggregate` 只合并计数。详见
+远端报告服务或外部发布器；`aggregate` 只合并计数。详见
 [报告边界](docs/engineering.md#reporting-boundaries)。
 
 公开版将这些规则做成可执行约束。
@@ -338,7 +355,7 @@ console 文本。公开版报告是离线 HTML 加 JSON/Markdown，支持 EN/中
 - 产品问题、交互问题、环境问题、缺失、跳过和 cleanup unknown 都会阻止放行。
 - 内置演练中的定位器候选必须通过负向对照。
 
-架构层次和私有能力到公开抽象的映射见[架构说明](docs/architecture.md)。证据和隐私
+架构层次和企业能力到公开抽象的映射见[架构说明](docs/architecture.md)。证据和隐私
 说明见[工程设计](docs/engineering.md)，混合检索背景见[检索设计](docs/retrieval.md)，
 并行运行和 Jenkins 说明见[运行手册](docs/operations.zh-CN.md)。仓库使用 MIT License，
 并附有[安全指引](SECURITY.md)和[贡献指南](CONTRIBUTING.md)。
@@ -347,14 +364,14 @@ console 文本。公开版报告是离线 HTML 加 JSON/Markdown，支持 EN/中
 
 | 主题 | 文档 |
 | --- | --- |
-| 架构、能力映射、环境/约定/CI 私有设计 | [architecture](docs/architecture.md) |
+| 架构、能力映射、环境/约定/CI 设计背景 | [architecture](docs/architecture.md) |
 | 证据、失败分类与隐私 | [engineering](docs/engineering.md) |
 | 探索状态机设计 | [exploration](docs/exploration.md) |
 | 混合检索与排序研究 | [retrieval](docs/retrieval.md) |
 | 分片、修复循环与 Jenkins | [运行手册](docs/operations.zh-CN.md) · [English](docs/operations.md) |
 
-探索和检索说明描述私有设计，不包含私有 URL、数据或效果指标。私有部署的公开效果指标
-有意不发布。中文文档覆盖 README 和运行手册，设计说明为英文。
+探索和检索说明描述设计背景，不包含内部 URL、数据或效果指标。企业部署的效果指标有意
+不发布。中文文档覆盖 README 和运行手册，设计说明为英文。
 
 ## 开发检查
 

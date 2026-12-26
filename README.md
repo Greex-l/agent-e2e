@@ -14,9 +14,23 @@ patches and requires a clean streak before reporting success.
 
 The repository uses a synthetic print shop and loopback services so the complete
 workflow is reproducible without an account, a remote test system or a model
-key. The public implementation is an intentional abstraction of a larger
-enterprise system. The [architecture guide](docs/architecture.md) describes
-what is retained, simplified, or private.
+key. It is a self-contained public implementation inspired by a larger stateful
+enterprise E2E system: the synthetic environment preserves the problem
+structure (multi-tenant profiles and SSO, legacy page-object debt, data ordering
+and cleanup, flaky root-cause triage and distributed CI aggregation) without
+copying internal services. The [architecture guide](docs/architecture.md)
+records what is retained, simplified, abstracted or intentionally out of scope.
+
+## What runs without and with a model
+
+The default commands use deterministic policies and reference rules, so the full
+pipeline runs offline. They demonstrate the engineering guarantees: AST/YAML
+contracts, deterministic evidence capture, triage and root-cause diagnosis,
+guarded repair with negative controls, clean-streak maintenance and count-only
+aggregation. Model-in-loop operation is optional and configured only through
+environment variables: `--model-provider openai` with `AE_EXPLORATION_*` drives
+the exploration state machine; `AE_GENERATION_*` drives authoring and repair
+proposals. No model key is bundled.
 
 ## Three workflows and two guarantees
 
@@ -32,6 +46,7 @@ mixed, suspended or cleanup-unknown results never become green.
 ## Contents
 
 - [Three workflows and two guarantees](#three-workflows-and-two-guarantees)
+- [What runs without and with a model](#what-runs-without-and-with-a-model)
 - [Concepts and terms](#concepts-and-terms)
 - [The complete flow](#the-complete-flow)
 - [Quick start](#quick-start)
@@ -69,11 +84,16 @@ mixed, suspended or cleanup-unknown results never become green.
   synthetic shop modes used to reproduce UI drift, a faulty total, retry-then-pass,
   a loading overlay race, a dropped search request, pagination row drift and an
   outage. `bench` runs the original and candidate cases against these controls.
-- **Exploration agent and hybrid retrieval**: optional offline ports in
+- **Exploration commands**: `explore` is a bounded Playwright CLI session
+  wrapper (`open`, `snapshot`, `close`) used by the author skill. `explore-agent`
+  is a separate bounded state machine with digest compression, deterministic
+  login, passive-round circuit breakers, completion gate and validated handoff
+  files; it does not run inside `explore`.
+- **Exploration model and hybrid retrieval**: optional offline ports in
   `explore_agent/` and `hybrid.py` that reproduce the bounded state machine and
   the two-route retrieval design without a model key or remote service. The
-  explorer can also run through an OpenAI-compatible tool-call model adapter,
-  and its handoff is validated before authoring consumes it.
+  exploration model adapter accepts OpenAI-compatible tool calls, and only a
+  validated handoff can feed authoring.
 
 ## The complete flow
 
@@ -136,7 +156,7 @@ examples/            fake requirement, exploration manifest and curated results/
 tests/               unit, browser and integration tests
 tools/               local and OpenAI-compatible adapters, CI driver, release check
 Jenkinsfile          single-job scheduled maintenance pipeline
-Jenkinsfile.parallel sanitized parent fan-out and aggregation example
+Jenkinsfile.parallel reference parent fan-out and aggregation example
 pyproject.toml       package metadata and tool configuration
 ```
 
@@ -152,9 +172,10 @@ agent-e2e explore http://127.0.0.1:4173 --session offer --out artifacts/explore
 
 The exploration command creates an isolated session, opens the origin, takes a
 snapshot, closes its session and saves `exploration.json`. It does not copy
-browser state into a test. The [exploration design](docs/exploration.md)
-describes the private state machine (constant context budget, digest compression,
-action circuit breaker and completion gate) that sits beyond this bounded session.
+browser state into a test and does not run a model or a state machine. The
+separate `explore-agent` command below runs the bounded state machine (constant
+context budget, digest compression, action circuit breaker and completion gate);
+see [exploration design](docs/exploration.md).
 
 With an OpenAI-compatible generation endpoint configured through `AE_GENERATION_URL`,
 `AE_GENERATION_MODEL` and an environment-only key, generate and verify a case.
@@ -170,19 +191,21 @@ The author flow retrieves cited passages through the unified `KnowledgeProvider`
 rerank endpoints are configured only through environment variables), asks for one
 JSON envelope, checks its AST and YAML contract, writes the pair, and optionally
 runs Chromium. Results keep the retrieval route, citations, scores and configured
-logical model name; no URL, key or request header is stored. `author-fake`
-uses the same generation endpoint and swaps only the requirement source: it reads
-a local Markdown or JSON file (key, title, component, priority and optional test
-steps). A requirement with multiple test steps becomes one independent Python/YAML
-pair per step (`KEY-01`, `KEY-02`, ...) while keeping one scenario per file and
-function and preserving the original requirement key, wording and step index in the
-plan. `--writeback` records local `authored`/`automated`/`partial`/`failed` status
-with `automated_steps` and `manual_steps`. `--cli-source DIR` appends raw
-exploration artifacts under `DIR/cli_source/<KEY>/`; tests never import that folder.
-Real tracker write-back stays private.
+logical model name; no URL, key or request header is stored. `author-local`
+(compatibility alias: `author-fake`) uses the same generation endpoint and swaps
+only the requirement source: it reads a local Markdown or JSON file (key, title,
+component, priority and optional test steps). The generation, validation and
+optional browser verification are real; only the tracker source is local. A
+requirement with multiple test steps becomes one independent Python/YAML pair per
+step (`KEY-01`, `KEY-02`, ...) while keeping one scenario per file and function
+and preserving the original requirement key, wording and step index in the plan.
+`--writeback` records local `authored`/`automated`/`partial`/`failed` status with
+`automated_steps` and `manual_steps`. `--cli-source DIR` appends raw exploration
+artifacts under `DIR/cli_source/<KEY>/`; tests never import that folder. External
+tracker write-back is an extension point outside the public demo.
 
 ```sh
-agent-e2e author-fake examples/fake-requirement.md --out cases --verify \
+agent-e2e author-local examples/fake-requirement.md --out cases --verify \
   --writeback .agent-e2e/requirement-status.json \
   --snapshot artifacts/explore/exploration.json --cli-source .agent-e2e
 ```
@@ -191,8 +214,8 @@ With `--verify`, a failing run is summarized into bounded failure evidence and
 fed back for a rewrite; `--verify-retries` defaults to 1 and is capped at 2.
 `--handoff DIR` accepts only a `validate_handoff`-checked exploration output
 (`report.md` status done, finalized trace, archived action blocks) as snapshot
-input. Requirement-tracker read/write stays private; see
-[generation boundaries](docs/architecture.md#generation-boundaries).
+input. External requirement-tracker read/write is an extension point outside the
+public demo; see [generation boundaries](docs/architecture.md#generation-boundaries).
 
 The optional exploration agent is an offline port of the bounded state machine:
 manifest-driven context, constant-budget message rebuilding, compact page digests,
@@ -287,8 +310,8 @@ agent-e2e retrieval-eval --out artifacts/retrieval-eval \
 golden-query set in `examples/retrieval-eval/queries.json` (or a JSON file given
 with `--queries`). It writes per-query citations and metrics to an offline
 report and exits nonzero when the quality gate is missed. The default set is
-public and synthetic. Replace it with an authorized corpus-specific set for a
-private deployment without putting that set in this repository.
+public and synthetic. Replace it with an authorized corpus-specific set for an
+internal deployment without putting that set in this repository.
 
 For an authorized Jenkins connection, follow an existing build or explicitly
 start one with the [operations guide](docs/operations.md). The client validates
@@ -299,7 +322,7 @@ validates each child `child-manifest.json` (commit, feature, counts sum,
 cleanup state, local relative report path). Missing, mismatched, blocked or
 cleanup-unknown children never become SUCCESS. `maintain --child-manifest PATH
 --commit SHA` writes that summary locally; [Jenkinsfile.parallel](Jenkinsfile.parallel)
-is a sanitized parent fan-out example that pins a commit, copies child artifacts
+is a reference parent fan-out example that pins a commit, copies child artifacts
 and calls it.
 
 ## What you will see
@@ -337,15 +360,15 @@ report.
 
 ![Maintenance report with a clean streak and review queue](docs/maintenance.png)
 
-A small sanitized set of real local outputs (report HTML/JSON/summary/execution
-log, a failure screenshot and DOM outline, maintenance review, hybrid ablation and
+A small curated set of local outputs (report HTML/JSON/summary/execution log, a
+failure screenshot and DOM outline, maintenance review, hybrid ablation and
 exploration handoff) is in [examples/results](examples/results/README.md).
 
 ## Observed results
 
-Local synthetic runs on 2026-12-25 with the bundled demo, Chromium and the active
-virtual environment. These are reproducible demo measurements, not private
-deployment results.
+Local synthetic runs on 2026-12-25 and 2026-12-26 with the bundled demo, Chromium
+and the active virtual environment. These are reproducible demo measurements, not
+enterprise deployment results.
 
 | Exercise | Observation |
 | --- | --- |
@@ -371,7 +394,7 @@ status codes, methods and resource types, never URLs, headers, bodies or console
 text. The public report is offline HTML plus JSON/Markdown with EN/中文 switching,
 owner filtering, attempts/retries and pagination, `execution.md`, and a local
 `latest/` redirect with `--keep` rotation. It does not include video, a remote report
-service or a private publisher; `aggregate` merges counts only. See
+service or an external publisher; `aggregate` merges counts only. See
 [reporting boundaries](docs/engineering.md#reporting-boundaries).
 
 The public project keeps these rules executable.
@@ -387,7 +410,7 @@ The public project keeps these rules executable.
 - Locator proposals require a negative control where the built-in exercise provides one.
 
 See [architecture](docs/architecture.md) for the layer model and the mapping from
-private capabilities to public abstractions, [engineering notes](docs/engineering.md)
+enterprise capabilities to public abstractions, [engineering notes](docs/engineering.md)
 for evidence and privacy details, [retrieval design](docs/retrieval.md) for the
 hybrid-retrieval background, and [operations](docs/operations.md) for parallel runs
 and Jenkins. The repository is MIT licensed and includes
@@ -403,8 +426,8 @@ and Jenkins. The repository is MIT licensed and includes
 | Hybrid retrieval and ranking study | [retrieval](docs/retrieval.md) |
 | Shards, repair loop and Jenkins | [operations](docs/operations.md) · [中文](docs/operations.zh-CN.md) |
 
-The exploration and retrieval notes describe private designs without private
-URLs, data or measurements. Public measurements from a private deployment are
+The exploration and retrieval notes describe the design background without
+internal URLs, data or measurements. Enterprise deployment measurements are
 intentionally not published. Chinese documentation covers the README and
 operations guide; design notes are English-only.
 

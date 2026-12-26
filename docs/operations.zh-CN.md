@@ -80,7 +80,7 @@ EN/中文切换、按 YAML 可选 `owner` 字段筛选、带分页的尝试/重�
 | `maintenance.json` 和 `progress.md` | 整体进度、问题列表、各用例耗时 |
 | `wave-*/wave.json` | 本轮每条用例的结果、造数清理和异常分片 |
 | `wave-*/shard-*/run.json` | 每次尝试、步骤和操作证据 |
-| `attempt-*/events.jsonl`、`console.jsonl`、`network.jsonl` | 操作记录和脱敏后的浏览器信号 |
+| `attempt-*/events.jsonl`、`console.jsonl`、`network.jsonl` | 操作记录和有界浏览器信号 |
 | `execution.md` | 计划步骤、操作、预期/实际值和证据路径的可读日志 |
 | `review-*/brief.json` | 失败动作、计划、DOM 摘要、知识库原文和出处 |
 | `review-*/candidate-*/change.diff` | 通过单例复验的候选改动 |
@@ -93,7 +93,7 @@ EN/中文切换、按 YAML 可选 `owner` 字段筛选、带分页的尝试/重�
 
 ## 检索与引用
 
-更完整的私有混合检索设计、排序取舍和公开索引边界见[检索设计](retrieval.md)。
+更完整的混合检索设计背景、排序取舍和公开索引边界见[检索设计](retrieval.md)。
 
 `agent-e2e index notes --output .agent-e2e/team.npz` 会读取指定目录的 Markdown。
 之后在 `search`、`author` 和 `maintain` 上加 `--db .agent-e2e/team.npz`。修改知识库后重新建索引，
@@ -154,7 +154,7 @@ agent-e2e maintain --suite .agent-e2e/retired --variant drift --workers 3 --repa
 
 可选 HTTP 适配器使用 OpenAI 兼容的 `/embeddings`、`/rerank` 和 `/chat/completions`
 路径。embedding、rerank、生成和探索模型分别通过环境变量或 Jenkins 凭据绑定独立配置。
-不要把 URL、Key 或私有模型名写进命令、源码、用例计划、报告或索引。
+不要把 URL、Key 或内部模型名写进命令、源码、用例计划、报告或索引。
 
 | 用途 | 变量 |
 | --- | --- |
@@ -194,7 +194,7 @@ agent-e2e explore-agent examples/explore-agent/manifest.json --portal --model-pr
 [造数示例](../src/agent_e2e/api.py) 在发请求前生成唯一资源 ID，PUT 创建购物篮，由浏览器恢复并断言实付金额。
 即使用例失败，清理逻辑也只删除本次创建的资源，再 GET 验证 404。创建冲突返回 409 时保留已有数据。
 演示接口仅限本机。实际服务还要考虑进程被强制终止时的资源过期或定期回收。
-私有的 profile、超时、fixture 顺序和设备时区约定见[架构说明](architecture.md#environment-and-data-layer)。
+企业的 profile、超时、fixture 顺序和设备时区约定见[架构说明](architecture.md#environment-and-data-layer)。
 
 | 参数 | 行为 |
 | --- | --- |
@@ -220,8 +220,8 @@ fixture 参数时，必须核对 setup 与 cleanup 信号；否则 cleanup 为 `
 创建从可信源码仓库读取 [Jenkinsfile](../Jenkinsfile) 的 Pipeline，准备 Python 3.11+ 节点，
 Linux 需预装 Chromium 系统依赖。首次执行后注册参数和每日 `H H * * *` 计划。
 任务禁止重叠运行，90 分钟超时，保留最近 14 次构建。当前为**单 Jenkins 节点、多进程浏览器并行**。
-私有父子 job 拓扑、verify→全量循环和小时级会话约束见[架构说明](architecture.md#ci-and-unattended-maintenance)。
-[Jenkinsfile.parallel](../Jenkinsfile.parallel) 是脱敏的父 job 并发示例：固定 commit，带
+企业父子 job 拓扑、verify→全量循环和小时级会话约束见[架构说明](architecture.md#ci-and-unattended-maintenance)。
+[Jenkinsfile.parallel](../Jenkinsfile.parallel) 是参考父 job 并发示例：固定 commit，带
 `GIT_REF`/`FEATURE` 触发子分组，回收 `artifacts/**` 和 `child-manifest.json`，调用
 `agent-e2e aggregate --require-manifests --expected-commit <pinned>` 并发布合并报告。
 子任务通过 `maintain --child-manifest child-manifest.json --commit <sha> --feature <name>`

@@ -192,7 +192,7 @@ def test_author_fake_multi_step_end_to_end(tmp_path, monkeypatch):
         archive = tmp_path / "archive"
         code = main(
             [
-                "author-fake",
+                "author-local",
                 str(requirement),
                 "--out",
                 str(cases),

@@ -87,7 +87,7 @@ failure evidence.
 | `maintenance.json` and `progress.md` | Current local state, all issues and timings |
 | `wave-*/wave.json` | Case coverage, timing, exit problems and fixture counts |
 | `wave-*/shard-*/run.json` | Every attempt and operation |
-| `attempt-*/events.jsonl`, `console.jsonl`, `network.jsonl` | Operation records and sanitized browser signals |
+| `attempt-*/events.jsonl`, `console.jsonl`, `network.jsonl` | Operation records and bounded browser signals |
 | `execution.md` | Human-readable plan steps, operations, expected/actual values and evidence paths |
 | `review-*/brief.json` | Failing action, plan, DOM outline and cited excerpts |
 | `review-*/candidate-*/change.diff` | Scoped candidate that passed its checks |
@@ -102,7 +102,7 @@ timings only. It never restores an old streak or applies a patch.
 
 ## Retrieval and local inference
 
-See [retrieval design](retrieval.md) for the private hybrid-retrieval design,
+See [retrieval design](retrieval.md) for the hybrid-retrieval design background,
 ranking study and the boundary of the public index.
 
 `agent-e2e index notes --output .agent-e2e/team.npz` indexes a trusted Markdown
@@ -172,7 +172,7 @@ Your own trusted Python adapter may return `{"decision":"review"}` or
 `{"decision":"repair","candidate":"<complete Python source>"}` as the only stdout
 JSON. It runs with your local privileges. The guard checks locator scope and cannot
 sandbox Python. Keep trusted tests and adapters separate from untrusted page text.
-Private plans and source code remain sensitive even when capture is off.
+Internal plans and source code remain sensitive even when capture is off.
 
 ## OpenAI-compatible provider
 
@@ -180,7 +180,7 @@ The optional HTTP adapter uses the OpenAI-compatible `/embeddings`, `/rerank`
 and `/chat/completions` routes. Embedding, rerank, author generation, repair
 generation and the exploration model are configured independently through
 environment variables or Jenkins credential bindings. Never put a URL, key or
-private model name in a command, source file, plan, report or index.
+internal model name in a command, source file, plan, report or index.
 
 | Purpose | Variables |
 | --- | --- |
@@ -228,7 +228,7 @@ deletes only the owned key and confirms a GET returns 404. A 409 leaves the exis
 basket intact. For real services use a dedicated test tenant and a scoped fixture
 with expiration or a cleanup job for interrupted runs. The demo API works on loopback only.
 See [environment and data layer](architecture.md#environment-and-data-layer) for
-the private profile, timeout, fixture order and device-timezone conventions.
+the enterprise profile, timeout, fixture order and device-timezone conventions.
 
 - `--workers` limits concurrent pytest processes to 1–16. `--shards` selects 1–512
   groups, bounded by case count. Each process has its own Chromium and each case
@@ -253,10 +253,10 @@ Use a trusted Pipeline from SCM with [Jenkinsfile](../Jenkinsfile) on a prepared
 Python 3.11+ node. Install the Chromium OS dependencies on Linux. Run once to register
 parameters and the daily `H H * * *` timer. The job prevents overlap, times out after 90 minutes
 and keeps 14 builds. It uses **one Jenkins node** with local parallel browser processes.
-The [stage driver](../tools/ci.py) uses fixed commands on Windows and Unix. The private
-parent/child topology, verify-then-full loop and hour-scale session constraints are
-described in [CI and unattended maintenance](architecture.md#ci-and-unattended-maintenance).
-[Jenkinsfile.parallel](../Jenkinsfile.parallel) is a sanitized parent fan-out example:
+The [stage driver](../tools/ci.py) uses fixed commands on Windows and Unix. The
+enterprise parent/child topology, verify-then-full loop and hour-scale session
+constraints are described in [CI and unattended maintenance](architecture.md#ci-and-unattended-maintenance).
+[Jenkinsfile.parallel](../Jenkinsfile.parallel) is a reference parent fan-out example:
 it pins a commit, triggers child groups with `GIT_REF`/`FEATURE`, copies
 `artifacts/**` and `child-manifest.json`, runs
 `agent-e2e aggregate --require-manifests --expected-commit <pinned>` and publishes

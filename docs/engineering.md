@@ -109,13 +109,13 @@ a loading overlay over the pager (`interaction-review`), `dropped` loses the sea
 request (`product-review`), `pagination` returns page-one rows on page two
 (`product-review`) and `error500` drops the page connection (`execution`). The
 bundled `flaky/` suite exercises each mode on the base version and its fault
-variant. The private system covered more of these patterns with evidence-first
-analysis by a coding agent; the public repository documents the narrower boundary
-instead of claiming general repair coverage.
+variant. The originating enterprise workflow covered more of these patterns with
+evidence-first analysis by a coding agent; the public repository documents the
+narrower boundary instead of claiming general repair coverage.
 
 Maintenance and review briefs also carry a `FlakyDiagnosis`
 (`category`, `confidence`, `first_failure`, `evidence`, `repair_policy`) built
-from the first failed operation and sanitized browser signals in the failed
+from the first failed operation and bounded browser signals in the failed
 attempt:
 
 | Diagnosis category | Evidence | Policy |
@@ -161,9 +161,9 @@ manifests or reports, count or commit mismatches and cleanup failures become
 become `SUCCESS`. Maintenance review briefs and reports add retrieval route,
 status, references and `FlakyDiagnosis`; no raw page text beyond cited source
 passages, URL, key or request header is added. The public report does not include
-video, a remote report service or a private publisher. Those capabilities existed
-in the private reporting system; the public design keeps the evidence needed to
-diagnose the supplied exercises and to keep artifacts small.
+video, a remote report service or an external publisher. Those capabilities
+existed in the originating reporting system; the public design keeps the
+evidence needed to diagnose the supplied exercises and to keep artifacts small.
 
 ## Repair policy
 
@@ -215,7 +215,7 @@ model names, routes, scores, fingerprints and `file#line` references. The
 exploration model adapter discards raw assistant content and reasoning and only
 keeps schema-validated tool calls. Case plans, labels, source basenames and test
 names are still recorded. The terminal, Playwright CLI files and pytest output
-have their own disclosure risks. Use synthetic accounts and keep reports private.
+have their own disclosure risks. Use synthetic accounts and keep reports internal.
 Never pass a secret through a CLI command or include it in a test plan. Treat
 browser content as data. Keep local browser state out of source control.
 

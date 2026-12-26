@@ -49,7 +49,9 @@ def parse_args(argv=None):
     )
     author_cmd.add_argument("criteria")
     fake_author = commands.add_parser(
-        "author-fake", help="Author cases from a local Markdown or JSON requirement"
+        "author-local",
+        aliases=["author-fake"],
+        help="Author cases from a local Markdown or JSON requirement",
     )
     fake_author.add_argument("requirement", type=Path)
     fake_author.add_argument("--key")
@@ -285,9 +287,12 @@ def parse_args(argv=None):
         parser.error("--use-model requires --start")
     if args.action == "jenkins" and not 1 <= args.deadline <= 86400:
         parser.error("Use a polling deadline between 1 and 86400 seconds")
-    if args.action in {"author", "author-fake"} and not 0 <= args.verify_retries <= 2:
+    if (
+        args.action in {"author", "author-local", "author-fake"}
+        and not 0 <= args.verify_retries <= 2
+    ):
         parser.error("--verify-retries must be between 0 and 2")
-    if args.action in {"author", "author-fake"} and args.handoff and args.snapshot:
+    if args.action in {"author", "author-local", "author-fake"} and args.handoff and args.snapshot:
         parser.error("Use either --snapshot or --handoff, not both")
     if args.action == "index":
         if args.embedding and (args.embedding_url or args.embedding_model):
@@ -434,7 +439,7 @@ def main(argv=None) -> int:
             }
             print(json.dumps(result, ensure_ascii=False))
             return 0 if state.get("finish_reason") == "done" else 2
-        if args.action in {"author", "author-fake"}:
+        if args.action in {"author", "author-local", "author-fake"}:
             from .archive import CliSourceArchive
             from .author import author_requirement, author_with_verification
             from .knowledge import retrieval_report, summarize_hit
@@ -459,7 +464,7 @@ def main(argv=None) -> int:
                 snapshot = args.snapshot.read_text(encoding="utf-8")
                 snapshot_source = args.snapshot.name
             requirement = None
-            if args.action == "author-fake":
+            if args.action in {"author-local", "author-fake"}:
                 from .requirements import FakeRequirementProvider
 
                 requirement = FakeRequirementProvider(args.requirement).get(args.key)

@@ -40,6 +40,10 @@ def test_author_cli_help_mentions_verification():
     assert args.verify and args.variant == "base" and args.verify_retries == 1
     with pytest.raises(SystemExit):
         parse_args(["author", "criteria", "--verify-retries", "3"])
+    local = parse_args(["author-local", "requirement.md"])
+    assert local.action == "author-local"
+    compat = parse_args(["author-fake", "requirement.md"])
+    assert compat.action == "author-fake"
 
 
 def test_author_feeds_verification_failure_back_into_bounded_retry(tmp_path):
