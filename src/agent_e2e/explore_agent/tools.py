@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from .digest import build_digest, digest_and_archive
 from .login import is_login_page, recover_sso
@@ -95,6 +96,34 @@ SSO_RECOVER_NOTE = (
 )
 
 
+def origin_key(value: str | None):
+    """Return a normalized (scheme, host, port) tuple, or None for unsafe URLs."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if (
+        not text
+        or len(text) > 2048
+        or any(ch.isspace() or ord(ch) < 32 or ch == "\\" for ch in text)
+    ):
+        return None
+    try:
+        parsed = urlsplit(text)
+        port = parsed.port
+    except ValueError:
+        return None
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+    ):
+        return None
+    if port is None:
+        port = 443 if parsed.scheme == "https" else 80
+    return (parsed.scheme, parsed.hostname.lower(), port)
+
+
 class ToolRunner:
     """Execute one batch of tool calls and return result text plus a state patch."""
 
@@ -107,11 +136,13 @@ class ToolRunner:
         min_act_for_done: int = 8,
         evidence_dir: Any = None,
         on_trace: Callable[[str, dict], None] | None = None,
+        origin: str | None = None,
     ) -> None:
         self.pw = pw
         self.archive = archive
         self.username = username
         self.password = password
+        self.allowed_origin = origin_key(origin)
         self.min_act_for_done = min_act_for_done
         self.evidence_dir = Path(evidence_dir) if evidence_dir else None
         self.artifacts: list[str] = []
@@ -124,6 +155,10 @@ class ToolRunner:
         self._repeat_count = 0
         self._last_seen_url: str | None = None
         self._stall_count = 0
+
+    def _result_on_authorized_origin(self, result) -> bool:
+        page_url = getattr(result, "page_url", None)
+        return self.allowed_origin is not None and origin_key(page_url) == self.allowed_origin
 
     def _capture_failure(self, op: int, digest_text: str) -> None:
         if self.evidence_dir is None or self.fail_count >= 10:
@@ -147,10 +182,33 @@ class ToolRunner:
         except Exception:
             pass
 
+    def _trace_args(self, arguments: Any) -> dict[str, Any]:
+        if not isinstance(arguments, dict):
+            return {}
+        clean: dict[str, Any] = {}
+        sensitive = {"password", "token", "secret", "authorization", "api_key", "key"}
+        for key, value in arguments.items():
+            if str(key).lower() in sensitive:
+                continue
+            if isinstance(value, str):
+                text = value
+                for secret in (self.password, self.username):
+                    if secret and secret in text:
+                        text = text.replace(secret, "[masked]")
+                clean[key] = text[:200]
+            elif isinstance(value, (int, float, bool)) or value is None:
+                clean[key] = value
+            else:
+                clean[key] = type(value).__name__
+        return clean
+
     def run(self, name: str, arguments: dict[str, Any]) -> tuple[str, dict]:
         self.op_index += 1
         if self.on_trace:
-            self.on_trace("tool", {"op": self.op_index, "tool": name, "args": arguments})
+            self.on_trace(
+                "tool",
+                {"op": self.op_index, "tool": name, "args": self._trace_args(arguments)},
+            )
         try:
             if name == "pw":
                 text, patch = self._pw(arguments)
@@ -247,7 +305,18 @@ class ToolRunner:
         elif action == "goto":
             if not url:
                 return "ERROR: goto needs url", {}
+            target = origin_key(url)
+            if target is None or target != self.allowed_origin:
+                return "ERROR: goto target is outside the authorized origin", {
+                    "last_cmd_failed": True
+                }
             result = self.pw.goto(url)
+            if result.ok and not self._result_on_authorized_origin(result):
+                return "ERROR: navigation redirected outside the authorized origin", {
+                    "last_cmd_failed": True,
+                    "finish_reason": "blocked",
+                    "finish_summary": "Navigation left the authorized origin.",
+                }
             text = digest_and_archive(result, self.archive)
             patch["last_cmd_failed"] = not result.ok
             for _ in range(2):
@@ -330,6 +399,17 @@ class ToolRunner:
                 if not ref:
                     return "ERROR: click needs ref", {}
                 result = self.pw.click(ref)
+            if (
+                self.allowed_origin is not None
+                and result.ok
+                and getattr(result, "page_url", None)
+                and not self._result_on_authorized_origin(result)
+            ):
+                return "ERROR: action navigated outside the authorized origin", {
+                    "last_cmd_failed": True,
+                    "finish_reason": "blocked",
+                    "finish_summary": "Navigation left the authorized origin.",
+                }
             text = digest_and_archive(result, self.archive)
             patch["last_cmd_failed"] = not result.ok
         else:

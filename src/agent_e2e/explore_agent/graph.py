@@ -1,7 +1,9 @@
 """Pure state machine: login -> explore loop with circuit breakers -> finalize."""
 
+import json
 import re
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +17,7 @@ from .login import deterministic_login
 from .models import GoalModel
 from .prompts import OPS_TAIL, build_case_steps_text, build_messages
 from .report import Trace, write_report
-from .tools import ACT_ACTIONS, TOOLS_SCHEMA, ToolRunner, tool_call_from_response
+from .tools import ACT_ACTIONS, TOOLS_SCHEMA, ToolRunner, origin_key, tool_call_from_response
 
 MAX_GATEWAY_ERROR_STREAK = 3
 ENFORCE_AFTER_PASSIVE = 2
@@ -106,6 +108,7 @@ def make_login_node(pw, origin, username, password, archive, trace, poll_interva
             fallback = False
         digest = ""
         current = None
+        outside_origin = False
         if origin:
             current = pw.snapshot()
             for _ in range(5):
@@ -114,6 +117,13 @@ def make_login_node(pw, origin, username, password, archive, trace, poll_interva
                     break
                 time.sleep(poll_interval)
                 current = pw.snapshot()
+            outside_origin = bool(
+                current.page_url and origin_key(current.page_url) != origin_key(origin)
+            )
+            if outside_origin:
+                ok = False
+                fallback = True
+                note = "navigation left the authorized origin"
         ops = list(state.get("ops_log") or [])
         ops.append(
             {
@@ -136,6 +146,14 @@ def make_login_node(pw, origin, username, password, archive, trace, poll_interva
             ),
             "login_ok": ok,
             "login_fallback_needed": fallback,
+            **(
+                {
+                    "finish_reason": "blocked",
+                    "finish_summary": "Login navigation left the authorized origin.",
+                }
+                if outside_origin
+                else {}
+            ),
         }
 
     return login_node
@@ -314,6 +332,7 @@ def run_graph(
     password: str,
     report_path: Path,
     poll_interval: float = 0.15,
+    checkpoint: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     login_node = make_login_node(
         pw, origin, username, password, runner.archive, trace, poll_interval
@@ -324,11 +343,13 @@ def run_graph(
     finalize_node = make_finalize_node(pw, trace, report_path)
     state = dict(initial_state)
     node = "login"
+    if checkpoint:
+        checkpoint(state)
     limit = (state.get("max_steps") or 30) * 4 + 50
     for _ in range(limit):
         if node == "login":
             state = {**state, **login_node(state)}
-            node = "explore"
+            node = "finalize" if state.get("finish_reason") else "explore"
         elif node == "explore":
             state = {**state, **explore_node(state)}
             node = route_after_explore(state)
@@ -342,6 +363,8 @@ def run_graph(
             break
         else:
             raise ValueError(f"Unknown graph node: {node}")
+        if checkpoint:
+            checkpoint(state)
     else:
         raise RuntimeError("Exploration graph exceeded its recursion limit")
     state = {**state, **finalize_node(state)}
@@ -360,6 +383,7 @@ def run_exploration(
     max_steps: int = 30,
     archive_root: Path | None = None,
     poll_interval: float = 0.15,
+    resume: bool = False,
 ) -> dict[str, Any]:
     """Run the offline exploration graph and write handoff files."""
     ctx = load_context(context_dir)
@@ -387,6 +411,39 @@ def run_exploration(
     trace = Trace(output / "trace.jsonl")
     browser = pw or BrowserCli(session=ctx.case_slug, work_dir=output / "work", headless=headless)
     username, password = credentials if credentials else ("", "")
+    target_origin = origin if origin is not None else ctx.origin
+
+    checkpoint_path = output / "checkpoint.json"
+
+    def save_checkpoint(state):
+        safe = {}
+        for key, value in state.items():
+            if key in {"runner", "suggested_action"}:
+                continue
+            try:
+                json.dumps(value, ensure_ascii=False)
+            except (TypeError, ValueError):
+                continue
+            safe[key] = value
+        temp = checkpoint_path.with_suffix(".json.tmp")
+        temp.write_text(json.dumps(safe, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        temp.replace(checkpoint_path)
+
+    resumed = {}
+    if resume and checkpoint_path.is_file():
+        try:
+            resumed = json.loads(checkpoint_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError("Exploration checkpoint is unreadable") from exc
+        if not isinstance(resumed, dict):
+            raise ValueError("Exploration checkpoint must contain an object")
+        if resumed.get("case_id") != ctx.case_id:
+            raise ValueError("Exploration checkpoint case does not match manifest")
+        if resumed.get("origin", "") != (target_origin or ""):
+            raise ValueError("Exploration checkpoint origin does not match manifest")
+        if resumed.get("finish_reason") in {"done", "blocked"}:
+            browser.close()
+            return resumed
     runner = ToolRunner(
         browser,
         archive,
@@ -395,9 +452,9 @@ def run_exploration(
         min_act_for_done=8 if steps_text else 4,
         evidence_dir=output / "evidence",
         on_trace=lambda node, detail: trace.log(node, **detail),
+        origin=target_origin,
     )
     policy = model or GoalModel(actions=8 if steps_text else 4)
-    target_origin = origin if origin is not None else ctx.origin
     initial_state: dict[str, Any] = {
         "case_id": ctx.case_id,
         "case_slug": ctx.case_slug,
@@ -425,6 +482,13 @@ def run_exploration(
         "finish_summary": "",
         "runner": runner,
     }
+    if resumed:
+        initial_state.update(resumed)
+        initial_state["runner"] = runner
+        initial_state["max_steps"] = max_steps
+        initial_state["finish_reason"] = None
+        initial_state["finish_summary"] = ""
+        initial_state["last_cmd_failed"] = False
     trace.log("start", case=ctx.case_id, feature=ctx.feature, headless=headless)
     try:
         return run_graph(
@@ -438,6 +502,7 @@ def run_exploration(
             password=password,
             report_path=output / "report.md",
             poll_interval=poll_interval,
+            checkpoint=save_checkpoint,
         )
     finally:
         if not getattr(browser, "closed", False):

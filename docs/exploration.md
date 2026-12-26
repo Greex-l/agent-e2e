@@ -15,17 +15,18 @@ The public repository ships a bounded session in
 follows [the author skill](../.agents/skills/author-e2e/SKILL.md) to inspect the
 page and write the case pair.
 
-It also ships an optional offline port in
+It also ships an optional port in
 [explore_agent](../src/agent_e2e/explore_agent/graph.py): a pure-Python state machine
 (`login -> explore -> enforce_act | auto_act | finalize`) with an injectable model,
-a deterministic offline policy by default, and an in-process Playwright adapter
-for loopback demos. The port keeps the design lessons below: manifest context,
-constant-budget message rebuilding (`OPS_TAIL = 15`), compact page digests,
-deterministic bilingual login and terms confirmation, SSO recovery, passive-round
-circuit breakers, the anti-hallucination completion gate and handoff files
-(`cli_generated.md`, `report.md`, `trace.jsonl`). The archive under
-`cli_source/<KEY>/` is append-only and never imported by tests; credentials stay
-in memory and are masked out of generated blocks, traces and reports.
+a deterministic offline policy by default, an OpenAI-compatible tool-call
+adapter and an in-process Playwright adapter for loopback demos. The port keeps
+the design lessons below: manifest context, constant-budget message rebuilding
+(`OPS_TAIL = 15`), compact page digests, deterministic bilingual login and terms
+confirmation, SSO recovery, passive-round circuit breakers, the
+anti-hallucination completion gate and handoff files (`cli_generated.md`,
+`report.md`, `trace.jsonl`). The archive under `cli_source/<KEY>/` is
+append-only and never imported by tests; credentials stay in memory and are
+masked out of generated blocks, traces and reports.
 
 ```sh
 agent-e2e explore-agent examples/explore-agent/manifest.json --portal \
@@ -34,9 +35,66 @@ agent-e2e explore-agent examples/explore-agent/manifest.json --portal \
 
 The loopback portal demo generates per-process credentials, resolves
 `<env>/<feature>_jobN` profiles to a synthetic tenant, shows bilingual login and
-terms pages, and signs in deterministically before exploration. A real deployment
-can inject its own model and browser CLI behind the same state and handoff
-contract; no private gateway or account is required or included.
+terms pages, and signs in deterministically before exploration.
+
+### Model adapter
+
+The state machine depends only on an `ExplorationModel` protocol
+(`decide(messages, tools) -> list[ToolCall]`). Two implementations are bundled:
+
+- `DeterministicModel` (alias `GoalModel`): the offline policy used by the demo.
+- `OpenAICompatibleExplorationModel`: calls an OpenAI-compatible
+  `/chat/completions` tool-call endpoint configured with `AE_EXPLORATION_URL`,
+  `AE_EXPLORATION_MODEL` and an environment-only key
+  (`AE_EXPLORATION_API_KEY` or `AE_API_KEY`).
+
+```sh
+agent-e2e explore-agent examples/explore-agent/manifest.json --portal \
+  --model-provider openai --out artifacts/explore-agent
+```
+
+The adapter only produces tool calls. Every response is validated against the
+advertised tool schema (tool name, required fields, enums, bounds, JSON
+arguments, truncation and call count); unknown tools such as a file-write tool
+are rejected. Raw assistant content and reasoning are discarded and never
+written to prompts, traces or reports. Tool arguments in traces are bounded and
+masked for credentials. Provider errors increment the graph error streak and
+end with a `blocked` trace instead of a fabricated success; the state machine
+keeps login recovery, digest compression, passive-round circuit breakers, page
+bounds, the completion gate, archive and trace responsibilities.
+
+### Handoff validation
+
+`validate_handoff(output_dir, case_id=None)` checks that the trace has a
+matching start record, finalized with reason `done`, that at least one tool
+action ran, that `report.md` shows status `done` and that
+`cli_source/<KEY>/cli_generated.md` contains action blocks. `explore-agent`
+validates its output before reporting success; `author --handoff DIR` accepts
+only a validated handoff as snapshot input. A blocked, incomplete or tampered
+handoff is rejected before authoring.
+
+A real deployment can inject its own model and browser CLI behind the same
+state and handoff contract; no private gateway or account is required or
+included.
+
+### Local checkpoint and resume
+
+`explore-agent` writes `checkpoint.json` after graph transitions. The file keeps
+the case identity, authorized origin, bounded action state and finish status. It
+does not store credentials, model content or a live browser handle. Use
+`--resume` with the same manifest (including a stable `origin`) and output
+directory after an interrupted run. A `--portal` demo uses a fresh random
+loopback origin per process and cannot be resumed across invocations.
+
+```sh
+agent-e2e explore-agent context/manifest.json --out artifacts/explore-agent --resume
+```
+
+The resume path validates the case and origin before continuing. A completed or
+blocked checkpoint is returned as-is. An incomplete checkpoint creates a fresh
+browser context and continues within the new step budget. This is a local,
+finite recovery mechanism. It does not provide a daemon, remote browser or
+cross-machine session store.
 
 ## Private design
 

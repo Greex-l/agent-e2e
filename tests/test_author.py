@@ -115,6 +115,66 @@ def test_author_requires_ordered_yaml_steps_and_rejects_page_objects():
         validate_case(page_object)
 
 
+@pytest.mark.parametrize(
+    "statement",
+    [
+        'page.evaluate("document.cookie")',
+        'page.goto("https://example.invalid/")',
+        "page.wait_for_timeout(10000)",
+        "ui.page.context.new_page()",
+        'page.locator("h1").evaluate("el => el.textContent")',
+        'ui.page.locator("h1").click()',
+        'getattr(page, "evaluate")("1")',
+        "().__class__.__base__",
+        "lambda: 1",
+    ],
+)
+def test_author_rejects_page_and_nested_ast_bypasses(statement):
+    python = (
+        "def test_print_total(ui):\n"
+        "    page = ui.page\n"
+        '    with ui.step("open"):\n'
+        '        ui.open("/")\n'
+        f"        {statement}\n"
+        '        ui.check_text(page.locator("h1"), "Total", "Total")\n'
+    )
+    with pytest.raises(ValueError):
+        validate_case({**GOOD, "python": python})
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        'ui.open("https://example.invalid/")',
+        'ui.open("//example.invalid/")',
+        'ui.click(page.locator("h1"), ui.open("/other"))',
+        'ui.check_text(page.locator("h1"), page.locator("h2").inner_text(), "Total")',
+    ],
+)
+def test_author_rejects_external_or_nested_ui_side_effects(statement):
+    python = (
+        "def test_print_total(ui):\n"
+        "    page = ui.page\n"
+        '    with ui.step("open"):\n'
+        f"        {statement}\n"
+        '        ui.check_text(page.locator("h1"), "$36.00", "Total")\n'
+    )
+    with pytest.raises(ValueError):
+        validate_case({**GOOD, "python": python})
+
+
+def test_author_allows_supported_locator_chains():
+    python = (
+        "def test_print_total(ui):\n"
+        "    page = ui.page\n"
+        '    with ui.step("open"):\n'
+        '        ui.open("/")\n'
+        '        ui.click(page.get_by_role("button", name="Add print").first, "Add")\n'
+        '        ui.check_text(page.get_by_test_id("total").locator("span"), "$36.00", "Total")\n'
+    )
+    assert validate_case({**GOOD, "python": python}) == GOOD["yaml"]
+
+
 def test_author_keeps_requirement_identity_and_steps(tmp_path):
     requirement = Requirement(
         "PRINT-04",

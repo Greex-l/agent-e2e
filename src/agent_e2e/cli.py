@@ -34,7 +34,16 @@ def parse_args(argv=None):
         "--portal", action="store_true", help="Start the synthetic loopback portal and sign in"
     )
     explore_agent.add_argument("--headed", action="store_true")
+    explore_agent.add_argument(
+        "--resume", action="store_true", help="Resume an incomplete local exploration checkpoint"
+    )
     explore_agent.add_argument("--max-steps", type=int, default=30)
+    explore_agent.add_argument(
+        "--model-provider",
+        choices=["deterministic", "openai"],
+        default="deterministic",
+        help="Exploration policy; openai reads AE_EXPLORATION_URL and AE_EXPLORATION_MODEL",
+    )
     author_cmd = commands.add_parser(
         "author", help="Generate and validate Python/YAML cases from criteria"
     )
@@ -50,7 +59,24 @@ def parse_args(argv=None):
     for cmd in (author_cmd, fake_author):
         cmd.add_argument("--out", type=Path, default=Path("cases"))
         cmd.add_argument("--db", type=Path)
+        cmd.add_argument(
+            "--knowledge-mode",
+            choices=["lexical", "embedding", "hybrid"],
+            help="Retrieval route; defaults to embedding for embedding indexes, else lexical",
+        )
+        cmd.add_argument("--knowledge-root", type=Path, help="Markdown or hybrid corpus root")
+        cmd.add_argument("--rerank", action="store_true", help="Enable the configured reranker")
+        cmd.add_argument(
+            "--knowledge-fallback",
+            action="store_true",
+            help="Mark a lexical fallback instead of blocking when a remote route fails",
+        )
         cmd.add_argument("--snapshot", type=Path)
+        cmd.add_argument(
+            "--handoff",
+            type=Path,
+            help="Validated explore-agent output directory used as snapshot input",
+        )
         cmd.add_argument(
             "--cli-source",
             type=Path,
@@ -103,9 +129,28 @@ def parse_args(argv=None):
     index.add_argument("--output", type=Path, default=Path(".agent-e2e/knowledge.npz"))
     index.add_argument("--embedding-url", help="OpenAI-compatible embeddings base URL")
     index.add_argument("--embedding-model", help="Embedding model name")
+    index.add_argument(
+        "--embedding",
+        action="store_true",
+        help="Use AE_EMBEDDING_URL and AE_EMBEDDING_MODEL from the environment",
+    )
+    index.add_argument("--batch-size", type=int, default=32, help="Embedding batch size (1-256)")
+    index.add_argument(
+        "--check",
+        action="store_true",
+        help="Check whether the index matches the corpus and embedding model",
+    )
     search = commands.add_parser("search", help="Find cited passages for a coding agent")
     search.add_argument("query")
     search.add_argument("--db", type=Path)
+    search.add_argument("--knowledge-mode", choices=["lexical", "embedding", "hybrid"])
+    search.add_argument("--knowledge-root", type=Path)
+    search.add_argument("--rerank", action="store_true", help="Enable the configured reranker")
+    search.add_argument(
+        "--knowledge-fallback",
+        action="store_true",
+        help="Mark a lexical fallback instead of blocking when a remote route fails",
+    )
     search.add_argument("--limit", type=int, default=3, choices=range(1, 11))
     hybrid_search = commands.add_parser(
         "hybrid-search", help="Search the synthetic corpus with the hybrid demo route"
@@ -118,6 +163,22 @@ def parse_args(argv=None):
         "hybrid-eval", help="Run the hybrid retrieval ablation and write a report"
     )
     hybrid_eval.add_argument("--out", type=Path, default=Path("artifacts/hybrid-eval"))
+    retrieval_eval = commands.add_parser(
+        "retrieval-eval", help="Evaluate a knowledge provider against a golden query set"
+    )
+    retrieval_eval.add_argument("--queries", type=Path, help="JSON golden query set")
+    retrieval_eval.add_argument("--out", type=Path, default=Path("artifacts/retrieval-eval"))
+    retrieval_eval.add_argument("--db", type=Path)
+    retrieval_eval.add_argument(
+        "--knowledge-mode", choices=["lexical", "embedding", "hybrid"], default="hybrid"
+    )
+    retrieval_eval.add_argument("--knowledge-root", type=Path)
+    retrieval_eval.add_argument("--rerank", action="store_true")
+    retrieval_eval.add_argument("--knowledge-fallback", action="store_true")
+    retrieval_eval.add_argument("--limit", type=int, default=5, choices=range(1, 21))
+    retrieval_eval.add_argument("--min-hit-at-k", type=float, default=0.0)
+    retrieval_eval.add_argument("--min-mrr", type=float, default=0.0)
+    retrieval_eval.add_argument("--max-blocked", type=int, default=0)
     aggregate = commands.add_parser(
         "aggregate", help="Merge run or maintenance reports into one offline report"
     )
@@ -128,6 +189,15 @@ def parse_args(argv=None):
     aggregate.add_argument("--out", type=Path, default=Path("artifacts/aggregate"))
     aggregate.add_argument(
         "--label", action="append", default=[], help="Display label per report, in order"
+    )
+    aggregate.add_argument(
+        "--require-manifests",
+        action="store_true",
+        help="Require a child-manifest.json for every child report",
+    )
+    aggregate.add_argument(
+        "--expected-commit",
+        help="Require every child manifest to pin this commit",
     )
     maintain = commands.add_parser(
         "maintain", help="Shard tests, triage and verify bounded repairs"
@@ -164,8 +234,29 @@ def parse_args(argv=None):
         "--history", type=Path, help="Previous maintenance.json for load balancing"
     )
     maintain.add_argument("--db", type=Path, help="Local knowledge index for triage")
+    maintain.add_argument("--knowledge-mode", choices=["lexical", "embedding", "hybrid"])
+    maintain.add_argument("--knowledge-root", type=Path, help="Markdown or hybrid corpus root")
+    maintain.add_argument("--rerank", action="store_true", help="Enable the configured reranker")
+    maintain.add_argument(
+        "--knowledge-fallback",
+        action="store_true",
+        help="Mark a lexical fallback instead of blocking when a remote route fails",
+    )
     maintain.add_argument("--proposer", type=Path, help="Trusted local Python repair adapter")
     maintain.add_argument("--ci-summary", type=Path, help="Write count-only JSON here")
+    maintain.add_argument(
+        "--child-manifest",
+        type=Path,
+        help="Write the count-only child manifest for parent aggregation",
+    )
+    maintain.add_argument(
+        "--commit",
+        help="Pinned commit for the child manifest; defaults to GIT_COMMIT",
+    )
+    maintain.add_argument(
+        "--feature",
+        help="Child feature label; defaults to the suite feature names",
+    )
     maintain.add_argument("--capture", action=argparse.BooleanOptionalAction, default=None)
     jenkins = commands.add_parser("jenkins", help="Follow a build or explicitly queue a new one")
     jenkins.add_argument("--job", required=True, help="Folder/job name, relative to Jenkins")
@@ -184,6 +275,8 @@ def parse_args(argv=None):
     args = parser.parse_args(argv)
     if args.action == "explore-agent" and not 1 <= args.max_steps <= 200:
         parser.error("--max-steps must be between 1 and 200")
+    if args.action == "explore-agent" and args.portal and args.resume:
+        parser.error("--resume needs a stable manifest origin; --portal starts a new origin")
     if args.action in {"run", "bench", "maintain"} and not 1 <= args.keep <= 100:
         parser.error("--keep must be between 1 and 100")
     if args.action == "hybrid-search" and not 1 <= args.k <= 10:
@@ -194,6 +287,21 @@ def parse_args(argv=None):
         parser.error("Use a polling deadline between 1 and 86400 seconds")
     if args.action in {"author", "author-fake"} and not 0 <= args.verify_retries <= 2:
         parser.error("--verify-retries must be between 0 and 2")
+    if args.action in {"author", "author-fake"} and args.handoff and args.snapshot:
+        parser.error("Use either --snapshot or --handoff, not both")
+    if args.action == "index":
+        if args.embedding and (args.embedding_url or args.embedding_model):
+            parser.error("Use either --embedding or explicit --embedding-url/--embedding-model")
+        if args.check and args.embedding_url:
+            parser.error("--check does not need --embedding-url")
+        if (
+            not args.check
+            and not args.embedding
+            and bool(args.embedding_url) != bool(args.embedding_model)
+        ):
+            parser.error("--embedding-url and --embedding-model must be used together")
+        if not 1 <= args.batch_size <= 256:
+            parser.error("--batch-size must be between 1 and 256")
     if args.action == "maintain":
         if args.base_url is not None and not args.suite:
             parser.error("Provide --suite when using --base-url")
@@ -241,6 +349,28 @@ def parse_args(argv=None):
     return args
 
 
+def _knowledge_from_args(args):
+    from .knowledge import build_knowledge_provider, index_kind
+
+    mode = getattr(args, "knowledge_mode", None)
+    db = getattr(args, "db", None)
+    if not mode:
+        mode = "lexical"
+        if db is not None and db.is_file():
+            try:
+                if index_kind(db) == "openai-compatible-embedding":
+                    mode = "embedding"
+            except ValueError:
+                mode = "lexical"
+    return build_knowledge_provider(
+        mode=mode,
+        db=db,
+        root=getattr(args, "knowledge_root", None),
+        rerank=getattr(args, "rerank", False),
+        allow_fallback=getattr(args, "knowledge_fallback", False),
+    )
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
     try:
@@ -251,12 +381,17 @@ def main(argv=None) -> int:
             print(f"Exploration transcript · {path}")
             return 0
         if args.action == "explore-agent":
-            from .explore_agent import GoalModel, load_context, run_exploration
+            from .explore_agent import DeterministicModel, load_context, run_exploration
             from .portal import portal, resolve_profile
 
             manifest_dir = args.manifest.parent if args.manifest.is_file() else args.manifest
             ctx = load_context(manifest_dir)
-            model = GoalModel(actions=8 if ctx.case_yaml_path else 4)
+            if args.model_provider == "openai":
+                from .explore_agent import OpenAICompatibleExplorationModel
+
+                model = OpenAICompatibleExplorationModel.from_env()
+            else:
+                model = DeterministicModel(actions=8 if ctx.case_yaml_path else 4)
             if args.portal:
                 hint = ctx.profile or resolve_profile(None, ctx.feature).name
                 with portal(hint) as site:
@@ -268,6 +403,7 @@ def main(argv=None) -> int:
                         credentials=site.account,
                         headless=not args.headed,
                         max_steps=args.max_steps,
+                        resume=args.resume,
                     )
             else:
                 if ctx.origin is None:
@@ -278,11 +414,20 @@ def main(argv=None) -> int:
                     model=model,
                     headless=not args.headed,
                     max_steps=args.max_steps,
+                    resume=args.resume,
                 )
+            handoff_valid = False
+            if state.get("finish_reason") == "done":
+                from .explore_agent.handoff import validate_handoff
+
+                validate_handoff(args.out, ctx.case_id)
+                handoff_valid = True
             result = {
                 "status": state.get("finish_reason"),
                 "login_ok": state.get("login_ok"),
                 "steps": state.get("step_count"),
+                "model_provider": args.model_provider,
+                "handoff_valid": handoff_valid,
                 "report": str(args.out / "report.md"),
                 "cli_source": str(args.out / "cli_source" / ctx.case_id / "cli_generated.md"),
                 "trace": str(args.out / "trace.jsonl"),
@@ -292,12 +437,27 @@ def main(argv=None) -> int:
         if args.action in {"author", "author-fake"}:
             from .archive import CliSourceArchive
             from .author import author_requirement, author_with_verification
+            from .knowledge import retrieval_report, summarize_hit
             from .providers import OpenAICompatible
 
             client, model = OpenAICompatible.from_env("generation")
             if args.model:
                 model = args.model
-            snapshot = args.snapshot.read_text(encoding="utf-8") if args.snapshot else ""
+            knowledge = _knowledge_from_args(args)
+            handoff = None
+            snapshot = ""
+            snapshot_source = ""
+            snapshot_artifact = "exploration.json"
+            if args.handoff:
+                from .explore_agent.handoff import validate_handoff
+
+                handoff = validate_handoff(args.handoff)
+                snapshot = handoff["snapshot"]
+                snapshot_source = "cli_generated.md"
+                snapshot_artifact = "handoff-cli_generated.md"
+            elif args.snapshot:
+                snapshot = args.snapshot.read_text(encoding="utf-8")
+                snapshot_source = args.snapshot.name
             requirement = None
             if args.action == "author-fake":
                 from .requirements import FakeRequirementProvider
@@ -327,6 +487,7 @@ def main(argv=None) -> int:
                     model,
                     snapshot,
                     args.db,
+                    knowledge=knowledge,
                     verify=verify,
                     retries=retries,
                 )
@@ -338,6 +499,7 @@ def main(argv=None) -> int:
                     model,
                     snapshot,
                     args.db,
+                    knowledge=knowledge,
                     verify=verify,
                     retries=retries,
                 )
@@ -348,6 +510,8 @@ def main(argv=None) -> int:
                         "python": py,
                         "yaml": yaml,
                         "sources": len(evidence),
+                        "citations": [summarize_hit(hit) for hit in evidence],
+                        "retrieval": retrieval_report(knowledge, evidence),
                         "generation_attempts": attempts,
                         "verification": verification,
                         "verified": bool(verification and verification["ok"]),
@@ -361,7 +525,7 @@ def main(argv=None) -> int:
                     key = load_plan(results[0]["yaml"])["id"]
                 archive = CliSourceArchive(args.cli_source, key)
                 if snapshot:
-                    archive.append_artifact("exploration.json", snapshot, source=args.snapshot.name)
+                    archive.append_artifact(snapshot_artifact, snapshot, source=snapshot_source)
                 else:
                     archive.append_note("Authoring run recorded no exploration snapshot.")
             writeback = getattr(args, "writeback", None)
@@ -417,6 +581,8 @@ def main(argv=None) -> int:
                         "step_index": r["step_index"],
                         "verified": r["verified"],
                         "sources": r["sources"],
+                        "citations": r.get("citations", []),
+                        "retrieval": r.get("retrieval"),
                         "generation_attempts": r["generation_attempts"],
                     }
                     for r in results
@@ -426,7 +592,12 @@ def main(argv=None) -> int:
                 "ok": ok,
             }
             if len(results) == 1:
-                result.update(python=str(results[0]["python"]), yaml=str(results[0]["yaml"]))
+                result.update(
+                    python=str(results[0]["python"]),
+                    yaml=str(results[0]["yaml"]),
+                    retrieval=results[0].get("retrieval"),
+                    citations=results[0].get("citations", []),
+                )
                 if results[0]["verification"] is not None:
                     result.update(results[0]["verification"])
             print(json.dumps(result, ensure_ascii=False))
@@ -445,34 +616,65 @@ def main(argv=None) -> int:
             print(json.dumps(result, indent=2))
             return 0 if result["ok"] else 1
         if args.action == "index":
-            from .retrieval import NOTES, Library
+            from .retrieval import NOTES, Library, index_status, manifest_path
 
             root = args.notes or NOTES
-            if bool(args.embedding_url) != bool(args.embedding_model):
-                raise ValueError("--embedding-url and --embedding-model must be used together")
+            if args.check:
+                check_model = args.embedding_model
+                if args.embedding:
+                    check_model = os.getenv("AE_EMBEDDING_MODEL") or None
+                status = index_status(args.output, root, check_model)
+                print(json.dumps(status, ensure_ascii=False, indent=2))
+                return 0 if status["fresh"] else 1
             if args.embedding_url:
                 from .providers import OpenAICompatible
                 from .remote_index import EmbeddingLibrary
 
+                client = OpenAICompatible(
+                    args.embedding_url,
+                    os.getenv("AE_EMBEDDING_API_KEY", os.getenv("AE_API_KEY", "")),
+                )
+                model = args.embedding_model
+            elif args.embedding:
+                from .providers import OpenAICompatible
+                from .remote_index import EmbeddingLibrary
+
+                client, model = OpenAICompatible.from_env("embedding")
+            else:
+                client = None
+                model = None
+            if client is not None:
+                checkpoint = args.output.with_name(args.output.name + ".partial.npz")
                 knowledge = EmbeddingLibrary.build(
                     root,
-                    OpenAICompatible(
-                        args.embedding_url,
-                        os.getenv("AE_EMBEDDING_API_KEY", os.getenv("AE_API_KEY", "")),
-                    ),
-                    args.embedding_model,
+                    client,
+                    model,
+                    args.batch_size,
+                    existing=args.output,
+                    checkpoint=checkpoint,
+                )
+                knowledge.save(args.output)
+                checkpoint.unlink(missing_ok=True)
+                manifest_path(checkpoint).unlink(missing_ok=True)
+                stats = knowledge.manifest
+                print(
+                    f"Indexed {len(knowledge.docs)} passages · {args.output} "
+                    f"· embedded {stats.get('embedded_chunks', 0)} "
+                    f"· reused {stats.get('reused_chunks', 0)}"
                 )
             else:
                 knowledge = Library.build(root)
-            knowledge.save(args.output)
-            print(f"Indexed {len(knowledge.docs)} passages · {args.output}")
+                knowledge.save(args.output)
+                print(f"Indexed {len(knowledge.docs)} passages · {args.output}")
             return 0
         if args.action == "search":
-            from .retrieval import library
-
+            provider = _knowledge_from_args(args)
+            hits = provider.search(args.query, args.limit)
             print(
                 json.dumps(
-                    library(args.db).search(args.query, args.limit), ensure_ascii=False, indent=2
+                    [hit.to_dict() for hit in hits],
+                    ensure_ascii=False,
+                    indent=2,
                 )
             )
             return 0
@@ -502,6 +704,27 @@ def main(argv=None) -> int:
                     f"mrr={row['mrr']} fresh={row['fresh_page_found']}"
                 )
             return 0
+        if args.action == "retrieval-eval":
+            from .evaluation import evaluate_provider, load_queries, quality_gate, write_report
+
+            provider = _knowledge_from_args(args)
+            report = evaluate_provider(provider, load_queries(args.queries), args.limit)
+            gate = quality_gate(
+                report,
+                min_hit_at_k=args.min_hit_at_k,
+                min_mrr=args.min_mrr,
+                max_blocked=args.max_blocked,
+            )
+            paths = write_report(report, gate, args.out)
+            print(
+                f"Retrieval evaluation · {paths['markdown']} · "
+                f"{'PASS' if gate['ok'] else 'BLOCKED'}"
+            )
+            print(
+                f"top1={report['metrics']['top1']} hit@k={report['metrics']['hit_at_k']} "
+                f"mrr={report['metrics']['mrr']} blocked={report['metrics']['blocked']}"
+            )
+            return 0 if gate["ok"] else 1
         if args.action == "aggregate":
             from .aggregate import aggregate, collect_reports
 
@@ -510,7 +733,13 @@ def main(argv=None) -> int:
                 reports.extend(collect_reports(args.collect_root))
             if not reports:
                 raise ValueError("Provide report folders or --collect-root")
-            result = aggregate(reports, args.out, args.label)
+            result = aggregate(
+                reports,
+                args.out,
+                args.label,
+                expected_commit=args.expected_commit,
+                require_manifests=args.require_manifests,
+            )
             print(f"Aggregate · {result['status']['build_result']} · {result['paths']['html']}")
             return 0 if result["status"]["build_result"] == "SUCCESS" else 1
         if args.action == "maintain":
@@ -589,6 +818,6 @@ def main(argv=None) -> int:
         return 0 if data["ok"] else 1
     except KeyboardInterrupt:
         return 130
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError) as exc:
         print(f"agent-e2e: {exc}")
         return 2

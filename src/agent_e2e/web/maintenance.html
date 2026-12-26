@@ -65,6 +65,7 @@ const TEXT = {
   waveClean: (n) => n + ' passed · clean', waveReview: (bad, total, passed) => bad + ' to review · ' + passed + ' passed',
   brief: 'Agent brief ↗', patch: 'Patch ↗', verify: 'Verify ↗', rejected: 'Rejected change ↗', control: 'Price control ↗',
   prev: 'Prev', next: 'Next', pageOf: (p, n) => 'Page ' + p + ' / ' + n,
+  retrieval: 'Retrieval', diagnosis: 'Diagnosis',
   statuses: {verified: 'VERIFIED', blocked: 'BLOCKED', passed: 'PASSED', unstable: 'UNSTABLE', failed: 'FAILED'},
   metrics: [
    ['Coverage', s.total, 'unique cases'], ['Clean streak', s.streak + ' / ' + s.goal, 'full-suite passes'],
@@ -83,6 +84,7 @@ const TEXT = {
   waveClean: (n) => n + ' 条通过 · 干净', waveReview: (bad, total, passed) => bad + ' 条待复核 · ' + passed + ' 条通过',
   brief: 'Agent 诊断 ↗', patch: '补丁 ↗', verify: '复验 ↗', rejected: '被拒候选 ↗', control: '价格对照 ↗',
   prev: '上一页', next: '下一页', pageOf: (p, n) => '第 ' + p + ' / ' + n + ' 页',
+  retrieval: '检索', diagnosis: '根因诊断',
   statuses: {verified: '已验证', blocked: '阻塞', passed: '通过', unstable: '不稳定', failed: '失败'},
   metrics: [
    ['覆盖', s.total, '独立用例'], ['连续通过', s.streak + ' / ' + s.goal, '全量通过轮数'],
@@ -188,7 +190,19 @@ function renderIssues() {
   add(bar, 'b', '', item.id); add(bar, 'span', 'pill ' + item.result, statusLabel(item.result));
   const detail = item.wave + '  ·  ' + item.status + '  ·  ' + item.reason + (item.owner ? '  ·  ' + item.owner : '');
   add(card, 'div', 'light', detail);
-  if (item.references && item.references.length) add(card, 'div', 'note', 'Knowledge  /  ' + item.references.join(' · '));
+  if (item.diagnosis) {
+   const d = item.diagnosis;
+   add(card, 'div', 'light', t('diagnosis') + '  /  ' + d.category + '  ·  ' + Math.round((d.confidence || 0) * 100) + '%  ·  ' + d.repair_policy + (d.first_failure ? '  /  ' + d.first_failure : ''));
+  }
+  const retrieval = item.retrieval || {};
+  const refs = (item.references || []).join(' · ');
+  if (retrieval.mode || refs) {
+   const routes = (retrieval.routes || []).join('+') || '—';
+   const mode = retrieval.mode || 'none';
+   const status = retrieval.status || 'disabled';
+   const rerank = retrieval.rerank ? '  ·  rerank' : '';
+   add(card, 'div', 'note', t('retrieval') + '  /  ' + status + '  ·  ' + mode + '  ·  ' + routes + rerank + '  /  ' + (refs || '—'));
+  }
   const links = add(card, 'div', 'links'); link(links, t('brief'), item.folder + '/brief.json');
   for (const attempt of item.attempts || []) {
    if (attempt.result === 'verified') { link(links, t('patch'), attempt.folder + '/change.diff'); link(links, t('verify'), attempt.folder + '/scope/index.html'); }

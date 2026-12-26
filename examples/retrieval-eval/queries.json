@@ -1,0 +1,22 @@
+[
+  {
+    "query": "discount total PAPER10",
+    "expected": ["KB-101"]
+  },
+  {
+    "query": "cleanup owned basket verify 404",
+    "expected": ["KB-102"]
+  },
+  {
+    "query": "create draft studio workspace",
+    "expected": ["KB-103"]
+  },
+  {
+    "query": "pagination duplicate rows",
+    "expected": ["KB-104"]
+  },
+  {
+    "query": "returns policy within 30 days",
+    "expected": ["KB-105"]
+  }
+]

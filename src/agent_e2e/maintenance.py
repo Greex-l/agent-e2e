@@ -2,6 +2,7 @@
 
 import difflib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -14,11 +15,19 @@ from tempfile import TemporaryDirectory
 from .bench import matches
 from .evidence import load_plan
 from .guard import verdict
+from .knowledge import (
+    BlockedKnowledge,
+    KnowledgeUnavailable,
+    build_knowledge_provider,
+    index_kind,
+    normalize_hit,
+    retrieval_report,
+)
 from .report import save_json
-from .retrieval import library
 from .runner import child_env, failure_evidence, run_suite
 from .shards import prepare, read_timings, wave
-from .summary import checkpoint
+from .summary import checkpoint, write_child_manifest
+from .triage import diagnose_flaky
 
 
 def diagnosis(row, case, root, knowledge):
@@ -33,7 +42,21 @@ def diagnosis(row, case, root, knowledge):
             case.title,
         ]
     )
-    sources = knowledge.search(query) if knowledge else []
+    hits = []
+    if knowledge:
+        try:
+            raw = knowledge.search(query, 5)
+            hits = [normalize_hit(item) for item in raw]
+            retrieval = retrieval_report(knowledge, hits)
+        except KnowledgeUnavailable as exc:
+            retrieval = retrieval_report(knowledge, [])
+            retrieval.update(status="blocked", note=str(exc)[:160], hits=[])
+        except Exception as exc:
+            retrieval = retrieval_report(knowledge, [])
+            retrieval.update(status="blocked", note=type(exc).__name__, hits=[])
+    else:
+        retrieval = retrieval_report(None, [])
+    sources = [hit.to_dict() for hit in hits]
     outline = []
     if event.get("after_dom"):
         dom = root / row["folder"] / f"attempt-{event['attempt']:02}" / event["after_dom"]
@@ -47,7 +70,38 @@ def diagnosis(row, case, root, knowledge):
         "failures": row["failures"],
         "outline": outline,
         "sources": sources,
+        "retrieval": retrieval,
+        "diagnosis": diagnose_flaky(row, case).to_dict(),
     }
+
+
+def _knowledge(options):
+    explicit = bool(
+        getattr(options, "knowledge_mode", None)
+        or getattr(options, "knowledge_root", None)
+        or getattr(options, "rerank", False)
+    )
+    if not (options.db or explicit or not (options.suite or options.base_url)):
+        return None
+    try:
+        mode = getattr(options, "knowledge_mode", None)
+        if not mode:
+            mode = "lexical"
+            if options.db is not None and options.db.is_file():
+                try:
+                    if index_kind(options.db) == "openai-compatible-embedding":
+                        mode = "embedding"
+                except ValueError:
+                    mode = "lexical"
+        return build_knowledge_provider(
+            mode=mode,
+            db=options.db,
+            root=getattr(options, "knowledge_root", None),
+            rerank=getattr(options, "rerank", False),
+            allow_fallback=getattr(options, "knowledge_fallback", False),
+        )
+    except (KnowledgeUnavailable, ValueError) as exc:
+        return BlockedKnowledge(str(exc))
 
 
 def suggest(options, packet, source, cycle):
@@ -193,9 +247,12 @@ def repair_case(options, root, case, label, packet, used):
 
 def maintain(root: Path, options):
     start = time.monotonic()
-    knowledge = (
-        library(options.db) if options.db or not (options.suite or options.base_url) else None
-    )
+    knowledge = _knowledge(options)
+    commit = str(getattr(options, "commit", None) or os.getenv("GIT_COMMIT", "")).strip()
+    child_manifest = getattr(options, "child_manifest", None)
+    if child_manifest and not commit:
+        raise ValueError("--child-manifest needs --commit or GIT_COMMIT")
+    feature_name = str(getattr(options, "feature", "") or "").strip()
     state = {
         "demo": not (options.base_url or options.suite),
         "proposer": "adapter"
@@ -216,6 +273,10 @@ def maintain(root: Path, options):
     def save():
         state["seconds"] = round(time.monotonic() - start, 2)
         checkpoint(root, state, options.ci_summary)
+        if child_manifest:
+            write_child_manifest(
+                child_manifest, state, root, commit=commit, feature=feature_name or "suite"
+            )
 
     def stop(reason):
         state["status"] = reason
@@ -228,6 +289,8 @@ def maintain(root: Path, options):
         options.workspace = workspace
         cases = prepare(options.suite, workspace, options.baskets)
         by_id = {c.key: c for c in cases}
+        if not feature_name:
+            feature_name = ",".join(sorted({case.feature for case in cases})) or "suite"
         state["total"] = len(cases)
         save()
         # A passing probe counts as one complete wave, even when it repeated.
@@ -259,7 +322,11 @@ def maintain(root: Path, options):
                 folder = root / label
                 folder.mkdir()
                 save_json(folder / "brief.json", packet)
-                repairable = row["reason"] == "locator-review" and row["status"] != "blocked"
+                repairable = (
+                    row["reason"] == "locator-review"
+                    and row["status"] != "blocked"
+                    and packet["retrieval"].get("status") != "blocked"
+                )
                 issue = {
                     "id": case.key,
                     "feature": case.feature,
@@ -269,6 +336,8 @@ def maintain(root: Path, options):
                     "reason": row["reason"],
                     "status": row["status"],
                     "references": [f"{s['file']}#L{s['line']}" for s in packet["sources"]],
+                    "retrieval": packet["retrieval"],
+                    "diagnosis": packet["diagnosis"],
                     "result": "review" if repairable else "suspended",
                     "attempts": [],
                 }

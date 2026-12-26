@@ -64,23 +64,84 @@ table or diagram carries the meaning.
 
 ## Public implementation
 
-The public repository keeps a small, reproducible retrieval layer:
+The public repository keeps a small, reproducible retrieval layer behind one
+`KnowledgeProvider` contract:
 
+- [knowledge.py](../src/agent_e2e/knowledge.py): `SearchHit` with stable
+  `file`, `line`, `end`, `fingerprint`, `source`, `score`, `retrieval_route` and
+  sanitized metadata; `normalize_hit` accepts legacy dict-shaped providers. It
+  composes lexical, embedding, synthetic live and rerank routes with RRF fusion.
+  URL, key, token and header fields are removed from hits and reports.
+  `LivePageProvider` is the injection boundary for an authorized live page
+  searcher. The bundled implementation remains local and synthetic.
 - [retrieval.py](../src/agent_e2e/retrieval.py): heading-aware chunks with file,
   line range, section and content fingerprint; English words and Chinese
   character pairs; BM25 and TF-IDF with deterministic SVD, fused by RRF. One
-  index is capped at 2,048 sections and 8,192 terms.
+  index is capped at 2,048 sections and 8,192 terms. Saved indexes carry a
+  manifest with schema, kind, chunk count, corpus fingerprint, model name,
+  model fingerprint and embedding dimension; a sidecar `.manifest.json` is
+  written next to the `.npz`.
 - [remote_index.py](../src/agent_e2e/remote_index.py): optional
   OpenAI-compatible `/embeddings` index stored as `.npz`; cosine search fused
   with the lexical ranking by RRF using file plus line range to identify a chunk.
-- `agent-e2e index [notes] --output .agent-e2e/knowledge.npz` builds an index;
-  `agent-e2e search "query" --db .agent-e2e/knowledge.npz` returns cited
-  passages with `file#line` references and scores.
+  Builds validate embedding dimensions, reuse vectors for unchanged chunk
+  fingerprints on rebuild, write a partial checkpoint after every batch and
+  resume from that checkpoint when a run was interrupted.
+- [triage.py](../src/agent_e2e/triage.py): evidence-based `FlakyDiagnosis`
+  (category, confidence, first failure, evidence, repair policy) consumed by
+  maintenance review briefs and reports.
+- [providers.py](../src/agent_e2e/providers.py): bounded OpenAI-compatible HTTP
+  client for `/embeddings`, `/rerank`, `/chat/completions` JSON and validated
+  chat tool calls.
 
-The lexical/embedding index above has no live query-language fallback, page-level
-append or reranker. An embedding index is static and must be rebuilt after notes
-change. Custom suites receive no implicit demo knowledge. Index files contain raw
-notes, so treat them with the same sensitivity as the source documents.
+Routes and modes:
+
+| Route / mode | Behaviour |
+| --- | --- |
+| lexical | Offline BM25 + TF-IDF/SVD + RRF over Markdown or a saved lexical index |
+| embedding | Calls `/embeddings` for the query and searches a saved embedding index |
+| live | Synthetic page-level live route used by `hybrid` mode; finds lagging pages that are absent from the local index |
+| rerank | Optional `/rerank` call over fused candidates; off by default |
+
+Explicitly enabled embedding or rerank routes are strict: if the endpoint is
+missing or unreachable the provider raises `KnowledgeUnavailable` and records a
+`blocked` retrieval report. `--knowledge-fallback` opts into a lexical fallback
+instead; fallback hits and reports are marked `fallback`, never silently green.
+In `hybrid` mode the `knowledge/` and `hybrid_notes/` corpora stay separate:
+live page retrieval only runs when the selected corpus carries page metadata;
+otherwise the report records that the live route was skipped.
+
+Index engineering:
+
+```sh
+agent-e2e index [notes] --output .agent-e2e/knowledge.npz
+agent-e2e index --embedding --output .agent-e2e/knowledge.npz --batch-size 32
+agent-e2e index --check --output .agent-e2e/knowledge.npz --embedding-model "$AE_EMBEDDING_MODEL"
+agent-e2e search "cleanup basket" --db .agent-e2e/knowledge.npz --knowledge-mode embedding
+agent-e2e search "cleanup basket" --knowledge-mode hybrid --rerank
+```
+
+Environment variables (never put URLs or keys in source, commands, reports or
+index files):
+
+| Purpose | Variables |
+| --- | --- |
+| Embedding | `AE_EMBEDDING_URL`, `AE_EMBEDDING_MODEL`, `AE_EMBEDDING_API_KEY` |
+| Rerank | `AE_RERANK_URL`, `AE_RERANK_MODEL`, `AE_RERANK_API_KEY` |
+| Author generation | `AE_GENERATION_URL`, `AE_GENERATION_MODEL`, `AE_GENERATION_API_KEY` |
+| Exploration model | `AE_EXPLORATION_URL`, `AE_EXPLORATION_MODEL`, `AE_EXPLORATION_API_KEY` |
+| Shared fallback key | `AE_API_KEY` |
+
+`author` and `maintain` accept `--knowledge-mode lexical|embedding|hybrid`,
+`--knowledge-root`, `--rerank` and `--knowledge-fallback`. Author results include
+per-case `citations` and a sanitized `retrieval` summary (mode, routes, rerank
+flag, logical model name, hits); maintenance review briefs store the same
+retrieval summary and show route/references in the report. A failed or blocked
+provider marks the issue suspended rather than guessing a repair.
+
+Custom suites receive no implicit demo knowledge. Index files contain raw notes,
+so treat them with the same sensitivity as the source documents. `hybrid-eval`
+remains an offline smoke regression for the ranking study.
 
 ### Local hybrid demo
 
@@ -111,10 +172,38 @@ route missed the lagging page, the hybrid route found it as `cql_page`, and rera
 lowered top-1 on an ambiguous query. Those are synthetic demo measurements; the
 private FAISS index, remote reranker and real evaluation set stay private.
 
+### Golden-query evaluation
+
+`retrieval-eval` is the provider-level quality gate. It is separate from the
+`hybrid-eval` ablation and can exercise lexical, embedding or hybrid routing
+through the same `KnowledgeProvider` contract.
+
+```sh
+agent-e2e retrieval-eval --out artifacts/retrieval-eval \
+  --queries examples/retrieval-eval/queries.json \
+  --min-hit-at-k 0.8 --min-mrr 0.7
+```
+
+The query file is a JSON list or an object with a `queries` list. Each row has a
+`query` string and an `expected` list. Expected values can name a source file,
+an exact citation such as `knowledge/notes.md#L12`, a line range, or synthetic
+page metadata such as `KB-101`. The evaluator records the returned citations,
+rank, hit@K, top-1 and reciprocal rank for every row. Provider failures are
+recorded as `blocked` and count against the gate. `retrieval-eval.json`,
+`report.md` and `index.html` are written under the output directory.
+
+The bundled set is deliberately small and synthetic so the command is
+reproducible offline. A private integration can supply an authorized golden set
+through `--queries`. Keep private questions, source names and measurements out
+of source control and reports shared with this public project.
+
 ## Extending it
 
-`KnowledgeProvider` in [requirements.py](../src/agent_e2e/requirements.py)
-describes the small search contract used by the author flow. A private
-integration can plug its own hybrid retriever behind that contract while keeping
-citations, line ranges and the rule that retrieved text is evidence, never
-instructions.
+`KnowledgeProvider` in [knowledge.py](../src/agent_e2e/knowledge.py) and the
+legacy-shaped contract in [requirements.py](../src/agent_e2e/requirements.py)
+let a private integration plug its own hybrid retriever behind the same author
+and maintenance flows. Keep stable citations, line ranges, explicit failure or
+fallback states and the rule that retrieved text is evidence, never
+instructions. `FakeKnowledgeProvider` in [knowledge.py](../src/agent_e2e/knowledge.py)
+covers local Markdown, local JSON, synthetic live pages, deliberate index lag,
+local reranking and unreachable providers for tests.

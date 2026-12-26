@@ -51,9 +51,12 @@ agent-e2e maintain --variant intermittent --workers 5 --shards 10 --baskets 100 
 `slow`、`dropped`、`pagination` 和 `error500` 用于演练挂起类失败。内置 `flaky/` 套件在
 `base` 上通过，在对应故障版本上分别得到预期分类：`slow` 的点击被遮罩拦截
 （`interaction-review`），`dropped` 和 `pagination` 断言失败（`product-review`），
-`error500` 页面打开失败（`execution`）。可以直接运行该套件，或运行
+`error500` 页面打开失败（`execution`）。维护还会记录 `FlakyDiagnosis`：`slow` 归为
+readiness race，`dropped` 依据 `requestfailed` 信号归为 dropped request，`error500`
+归为 environment outage，`pagination` 因证据不足保守保留为 product regression。
+可以直接运行该套件，或运行
 `agent-e2e maintain --suite src/agent_e2e/flaky --variant slow --workers 1 --shards 1 --probe 1`
-观察不自动修复的挂起流程。
+观察不自动修复的挂起流程以及诊断简报/报告中的证据和策略。
 
 `agent-e2e aggregate --collect-root <父目录> --out <输出目录>` 会把多个子 run 或 maintenance
 目录合并为一份离线计数报告（`status.json`、`features.json`、`report.md`、`index.html`）。
@@ -82,6 +85,7 @@ EN/中文切换、按 YAML 可选 `owner` 字段筛选、带分页的尝试/重�
 | `review-*/brief.json` | 失败动作、计划、DOM 摘要、知识库原文和出处 |
 | `review-*/candidate-*/change.diff` | 通过单例复验的候选改动 |
 | `--ci-summary ci-summary.json` | 用于 CI 的运行参数、计数和结论 |
+| `--child-manifest child-manifest.json` | 父任务聚合用的计数摘要：commit、feature、计数、清理状态和本地相对报告路径 |
 | `<out>/latest/` | 指向最新报告的跳转页和 `pointer.json`；`--keep N` 轮转旧的 `run-*`、`bench-*`、`maintenance-*` 目录 |
 
 `agent-e2e triage <报告目录>` 同时支持单次执行和整套维护。退出码 0 表示通过，1 表示待复核，2 表示配置或执行错误。
@@ -92,13 +96,32 @@ EN/中文切换、按 YAML 可选 `owner` 字段筛选、带分页的尝试/重�
 更完整的私有混合检索设计、排序取舍和公开索引边界见[检索设计](retrieval.md)。
 
 `agent-e2e index notes --output .agent-e2e/team.npz` 会读取指定目录的 Markdown。
-之后在 `search` 和 `maintain` 上加 `--db .agent-e2e/team.npz`。修改知识库后重新建索引。
-单独搜索时不指定文件会在内存构建示例库。自定义用例默认不会混入商店知识。
+之后在 `search`、`author` 和 `maintain` 上加 `--db .agent-e2e/team.npz`。修改知识库后重新建索引，
+或用 `index --check` 检查索引是否过期。单独搜索时不指定文件会在内存构建示例库。自定义用例
+默认不会混入商店知识。
+
+```sh
+agent-e2e index notes --output .agent-e2e/team.npz
+agent-e2e index notes --output .agent-e2e/team.npz --check
+agent-e2e search "cleanup basket" --db .agent-e2e/team.npz --knowledge-mode lexical
+agent-e2e author "discount total" --db .agent-e2e/team.npz --knowledge-mode hybrid
+agent-e2e maintain --db .agent-e2e/team.npz --knowledge-mode hybrid
+```
+
+[统一知识 provider](../src/agent_e2e/knowledge.py) 向 author 和 maintenance 暴露同一套
+`SearchHit` 契约（`file`、`line`、`end`、`fingerprint`、`source`、`score`、`retrieval_route`）。
+`lexical` 为离线 BM25 + TF-IDF/SVD + RRF；`embedding` 通过 `/embeddings` 检索 embedding 索引；
+`hybrid` 在语料带页面元数据时叠加合成实时路由，`knowledge/` 与 `hybrid_notes/` 保持独立；
+`--rerank` 可选调用 `/rerank`（默认关闭）。显式启用的 embedding/rerank 失败会进入 blocked
+（`KnowledgeUnavailable`），只有加 `--knowledge-fallback` 才回退词法并明确标记 fallback。
+author 结果和维护简报保留路由、引用、分数和逻辑模型名，但绝不保存 URL、Key 或请求头。
 
 [检索实现](../src/agent_e2e/retrieval.py) 按标题分块，支持英文单词和中文双字切分，
 融合 BM25 关键词排序和 TF-IDF/SVD 向量相似度排序。结果保留文件、起止行、正文指纹和各项分数。
-单个索引限制为 2,048 个片段、8,192 个词项。索引中有原文，需按原始文档的敏感等级保管。
-检索到的材料和页面文本只用于核对证据。
+单个索引限制为 2,048 个片段、8,192 个词项。索引保存 manifest（schema、类型、语料指纹、模型指纹、
+embedding 维度）以及同名 `.manifest.json` 旁文件。embedding 构建会校验维度、在重建时复用未变分块的
+向量、每批写入部分 checkpoint 并在中断后续跑；`index --check` 会报告语料变化或模型变化导致的过期。
+索引中有原文，需按原始文档的敏感等级保管。检索到的材料和页面文本只用于核对证据。
 
 ## 本地模型
 
@@ -129,28 +152,42 @@ agent-e2e maintain --suite .agent-e2e/retired --variant drift --workers 3 --repa
 
 ## OpenAI 兼容接口
 
-可选 HTTP 适配器使用 OpenAI 兼容的 `/embeddings` 和 `/chat/completions`
-路径。RAG 索引可以通过获批网关使用 `Qwen3-Embedding-4B`。修复提案可以
-使用另一个 OpenAI 兼容的生成服务，例如本机 `deepseek-v4.1-flash`。两个
-端点独立配置。
+可选 HTTP 适配器使用 OpenAI 兼容的 `/embeddings`、`/rerank` 和 `/chat/completions`
+路径。embedding、rerank、生成和探索模型分别通过环境变量或 Jenkins 凭据绑定独立配置。
+不要把 URL、Key 或私有模型名写进命令、源码、用例计划、报告或索引。
 
-下面的变量应通过进程环境或 Jenkins 凭据绑定注入。不要把 key 写进命令、源码、
-用例计划、报告或索引。
+| 用途 | 变量 |
+| --- | --- |
+| Embedding | `AE_EMBEDDING_URL`、`AE_EMBEDDING_MODEL`、`AE_EMBEDDING_API_KEY` |
+| Rerank | `AE_RERANK_URL`、`AE_RERANK_MODEL`、`AE_RERANK_API_KEY` |
+| 编写/修复生成 | `AE_GENERATION_URL`、`AE_GENERATION_MODEL`、`AE_GENERATION_API_KEY` |
+| 探索模型 | `AE_EXPLORATION_URL`、`AE_EXPLORATION_MODEL`、`AE_EXPLORATION_API_KEY` |
+| 共享回退 Key | `AE_API_KEY` |
 
 ```powershell
-$env:AE_EMBEDDING_API_KEY = $env:MY_APPROVED_EMBEDDING_KEY
-$env:AE_GENERATION_API_KEY = $env:MY_APPROVED_GENERATION_KEY
 $env:AE_EMBEDDING_URL = 'https://your-approved-gateway.example/v1'
-$env:AE_EMBEDDING_MODEL = 'Qwen3-Embedding-4B'
+$env:AE_EMBEDDING_MODEL = '<embedding-model-logical-name>'
+$env:AE_EMBEDDING_API_KEY = $env:MY_APPROVED_EMBEDDING_KEY
+$env:AE_RERANK_URL = 'https://your-approved-gateway.example/v1'
+$env:AE_RERANK_MODEL = '<rerank-model-logical-name>'
+$env:AE_RERANK_API_KEY = $env:MY_APPROVED_RERANK_KEY
 $env:AE_GENERATION_URL = 'http://127.0.0.1:7864/v1'
-$env:AE_GENERATION_MODEL = 'deepseek-v4.1-flash'
-agent-e2e index --embedding-url $env:AE_EMBEDDING_URL --embedding-model $env:AE_EMBEDDING_MODEL
+$env:AE_GENERATION_MODEL = '<generation-model-logical-name>'
+$env:AE_GENERATION_API_KEY = $env:MY_APPROVED_GENERATION_KEY
+$env:AE_EXPLORATION_URL = 'https://your-approved-gateway.example/v1'
+$env:AE_EXPLORATION_MODEL = '<exploration-model-logical-name>'
+$env:AE_EXPLORATION_API_KEY = $env:MY_APPROVED_EXPLORATION_KEY
+agent-e2e index --embedding --output .agent-e2e/knowledge.npz
+agent-e2e index --check --output .agent-e2e/knowledge.npz --embedding-model "$env:AE_EMBEDDING_MODEL"
 agent-e2e maintain --db .agent-e2e/knowledge.npz --proposer tools/openai_model.py
+agent-e2e explore-agent examples/explore-agent/manifest.json --portal --model-provider openai
 ```
 
-客户端只接受 HTTPS 或回环 HTTP，限制请求和响应大小，校验 embedding 维度并解析结构化 JSON。
-没有配置可选地址时不会发送任何请求。远程语义检索必须使用构建索引时的同一 embedding 设置。
-公开示例和 CI 默认使用离线索引，以便复现。
+客户端只接受 HTTPS 或回环 HTTP，限制请求和响应大小，校验 embedding 维度、rerank 索引/分数、
+结构化 JSON 和 tool-call schema，并且不保存原始模型内容或推理内容。没有配置对应地址时不会发送
+任何请求。远程语义检索必须使用构建索引时的同一 embedding 设置。公开示例和 CI 默认使用离线索引，
+以便复现。显式 `--embedding-url`/`--embedding-model` 仍可用于隔离测试，其他场景优先使用环境变量。
+显式 `--knowledge-mode`/`--rerank` 失败会 blocked 或明确标记 fallback，详见[检索设计](retrieval.md)。
 
 ## API 造数与并行隔离
 
@@ -185,13 +222,20 @@ Linux 需预装 Chromium 系统依赖。首次执行后注册参数和每日 `H 
 任务禁止重叠运行，90 分钟超时，保留最近 14 次构建。当前为**单 Jenkins 节点、多进程浏览器并行**。
 私有父子 job 拓扑、verify→全量循环和小时级会话约束见[架构说明](architecture.md#ci-and-unattended-maintenance)。
 [Jenkinsfile.parallel](../Jenkinsfile.parallel) 是脱敏的父 job 并发示例：固定 commit，带
-`GIT_REF` 触发子分组，回收 `artifacts/**`，调用 `agent-e2e aggregate` 并发布合并报告。
+`GIT_REF`/`FEATURE` 触发子分组，回收 `artifacts/**` 和 `child-manifest.json`，调用
+`agent-e2e aggregate --require-manifests --expected-commit <pinned>` 并发布合并报告。
+子任务通过 `maintain --child-manifest child-manifest.json --commit <sha> --feature <name>`
+写出摘要（CI 驱动从 `AE_COMMIT`/`GIT_COMMIT` 与 `AE_FEATURE`/`FEATURE` 取值），包含 commit、
+feature、total、passed、failed、blocked、unstable、清理状态和本地相对报告路径。父任务聚合时
+缺少 manifest/report、计数或 commit 不一致、清理失败都会 FAILURE；blocked、unstable 或
+cleanup unknown 的子任务不能让父任务变成 SUCCESS。
 
 [阶段执行脚本](../tools/ci.py) 支持 Windows 和 Unix。默认 `PREPARE=true` 建立虚拟环境并安装项目与 Chromium。
 已配置好当前项目、浏览器和推理库的节点可选 `PREPARE=false`，使用 `MODEL_PROVIDER=local` 或
 `MODEL_PROVIDER=openai` 开启对应的本地模型或接口。
 定时任务默认使用示例规则。运行参数包括 `VARIANT`、`WORKERS`、`SHARDS`、`REPAIR_WORKERS`、
-`BASKETS`、`GOAL` 和 `PROBE`。归档只包含 `ci-summary.json`，应单独管理工作区访问权限和证据保留时间。
+`BASKETS`、`GOAL` 和 `PROBE`。设置了 `GIT_COMMIT` 时还会归档 `child-manifest.json`，
+应单独管理工作区访问权限和证据保留时间。
 
 需要连接已有服务时，通过凭据管理器注入 `AE_JENKINS_URL`、`AE_JENKINS_USER`、`AE_JENKINS_TOKEN`。
 除回环地址外只允许 HTTPS。下方第一条命令只读取指定构建，第二条会向真实服务提交任务。

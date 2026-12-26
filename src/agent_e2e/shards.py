@@ -238,6 +238,29 @@ def inspect_group(
             for event in record["ops"]:
                 if event["status"] == "failed":
                     row["failures"].append({"attempt": i + 1, **event})
+        failed_records = [r for _, r in bad]
+        row["signals"] = {
+            "server_error": sum(
+                1
+                for r in failed_records
+                for s in r.get("signals", [])
+                if s.get("kind") == "http"
+                and isinstance(s.get("status"), int)
+                and s["status"] >= 500
+            ),
+            "requestfailed": sum(
+                1
+                for r in failed_records
+                for s in r.get("signals", [])
+                if s.get("kind") == "requestfailed"
+            ),
+            "pageerror": sum(
+                1
+                for r in failed_records
+                for s in r.get("signals", [])
+                if s.get("kind") == "pageerror"
+            ),
+        }
         if fixture_expected:
             setup_events = sum(
                 1 for r in records if r for event in r["signals"] if event.get("kind") == "setup"

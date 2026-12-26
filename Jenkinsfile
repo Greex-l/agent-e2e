@@ -10,6 +10,8 @@ pipeline {
     parameters {
         choice(name: 'VARIANT', choices: ['intermittent', 'base', 'drift', 'bug'], description: 'Local shop version')
         choice(name: 'MODEL_PROVIDER', choices: ['reference', 'local', 'openai'], description: 'Repair proposal source')
+        string(name: 'GIT_REF', defaultValue: '', description: 'Optional pinned commit, tag or branch for child jobs')
+        string(name: 'FEATURE', defaultValue: 'shop', description: 'Child manifest feature label')
         string(name: 'WORKERS', defaultValue: '3', description: 'Browser concurrency, 1 to 16')
         string(name: 'REPAIR_WORKERS', defaultValue: '1', description: 'Simultaneous isolated repair checks, up to 8 and no more than WORKERS')
         string(name: 'SHARDS', defaultValue: '6', description: 'Number of process shards')
@@ -23,6 +25,18 @@ pipeline {
         PYTHONUNBUFFERED = '1'
     }
     stages {
+        stage('Pin revision') {
+            steps {
+                script {
+                    if (params.GIT_REF && params.GIT_REF.trim()) {
+                        checkout([$class: 'GitSCM',
+                                  branches: [[name: params.GIT_REF]],
+                                  extensions: scm.extensions,
+                                  userRemoteConfigs: scm.userRemoteConfigs])
+                    }
+                }
+            }
+        }
         stage('Prepare') {
             steps {
                 script {
@@ -57,7 +71,7 @@ pipeline {
             }
             post {
                 always {
-                    archiveArtifacts artifacts: 'ci-summary.json', allowEmptyArchive: true, onlyIfSuccessful: false
+                    archiveArtifacts artifacts: 'ci-summary.json, child-manifest.json, artifacts/**/maintenance.json', allowEmptyArchive: true, onlyIfSuccessful: false
                 }
             }
         }

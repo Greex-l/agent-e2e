@@ -53,9 +53,12 @@ The `slow`, `dropped`, `pagination` and `error500` variants exercise suspended
 failure classes. The bundled `flaky/` suite passes on `base` and fails with the
 expected reason on each fault variant: `slow` produces an intercepted click
 (`interaction-review`), `dropped` and `pagination` fail a check (`product-review`)
-and `error500` fails the page open (`execution`). Run the suite directly or through
-`agent-e2e maintain --suite src/agent_e2e/flaky --variant slow --workers 1 --shards 1 --probe 1`
-to see suspension without repair.
+and `error500` fails the page open (`execution`). Maintenance also records a
+`FlakyDiagnosis`: `slow` is a readiness race, `dropped` is a dropped request
+backed by `requestfailed` signals, `error500` is an environment outage, and
+`pagination` stays conservatively `product regression`. Run the suite directly or
+through `agent-e2e maintain --suite src/agent_e2e/flaky --variant slow --workers 1 --shards 1 --probe 1`
+to see suspension without repair and the diagnosis in the review brief/report.
 
 `agent-e2e aggregate --collect-root <parent> --out <dir>` merges child run or
 maintenance folders into one offline count report (`status.json`, `features.json`,
@@ -103,15 +106,40 @@ See [retrieval design](retrieval.md) for the private hybrid-retrieval design,
 ranking study and the boundary of the public index.
 
 `agent-e2e index notes --output .agent-e2e/team.npz` indexes a trusted Markdown
-folder. Use `--db .agent-e2e/team.npz` for both search and maintenance.
+folder. Use `--db .agent-e2e/team.npz` for search, author and maintenance.
 Without a file, search builds the demo index in memory. Custom suites receive no
-implicit demo knowledge. Rebuild after edits.
+implicit demo knowledge. Index files contain raw notes; rebuild or check them
+after edits.
+
+```sh
+agent-e2e index notes --output .agent-e2e/team.npz
+agent-e2e index notes --output .agent-e2e/team.npz --check
+agent-e2e search "cleanup basket" --db .agent-e2e/team.npz --knowledge-mode lexical
+agent-e2e author "discount total" --db .agent-e2e/team.npz --knowledge-mode hybrid
+agent-e2e maintain --db .agent-e2e/team.npz --knowledge-mode hybrid
+```
+
+[Knowledge](../src/agent_e2e/knowledge.py) exposes one `SearchHit` contract
+(`file`, `line`, `end`, `fingerprint`, `source`, `score`, `retrieval_route`) to
+author and maintenance. `lexical` is offline BM25 + TF-IDF/SVD + RRF; `embedding`
+uses an embedding index and `/embeddings`; `hybrid` adds the synthetic live route
+when the corpus has page metadata while keeping `knowledge/` and `hybrid_notes/`
+separate; `--rerank` optionally calls `/rerank` (off by default). Explicitly
+enabled embedding or rerank failures block (`KnowledgeUnavailable`) unless
+`--knowledge-fallback` opts into a marked lexical fallback. Author results and
+maintenance briefs keep the route, citations, scores and logical model name but
+never URLs, keys or request headers.
 
 [Retrieval](../src/agent_e2e/retrieval.py) splits on headings, tokenizes English
 words and Chinese character pairs, combines BM25 and TF-IDF/SVD cosine rankings
 with reciprocal rank fusion, and keeps line ranges and content fingerprints.
 The dense implementation caps one index at 2,048 sections and 8,192 terms.
-Inspect the original text before accepting a suggestion. Indexes include raw notes.
+Indexes save a manifest (schema, kind, corpus fingerprint, model fingerprint and
+embedding dimension) plus a `.manifest.json` sidecar. Embedding builds check
+dimensions, reuse unchanged chunk vectors on rebuild, checkpoint each batch and
+resume from the partial checkpoint; `index --check` reports stale indexes from
+changes or a different embedding model. Inspect the original text before
+accepting a suggestion.
 
 ## Local model
 
@@ -148,31 +176,49 @@ Private plans and source code remain sensitive even when capture is off.
 
 ## OpenAI-compatible provider
 
-The optional HTTP adapter uses the OpenAI-compatible `/embeddings` and
-`/chat/completions` routes. The embedding index can use `Qwen3-Embedding-4B`
-through an approved gateway. The repair proposer can use a separate
-OpenAI-compatible generation endpoint such as a local `deepseek-v4.1-flash`
-server. The two endpoints are configured independently.
+The optional HTTP adapter uses the OpenAI-compatible `/embeddings`, `/rerank`
+and `/chat/completions` routes. Embedding, rerank, author generation, repair
+generation and the exploration model are configured independently through
+environment variables or Jenkins credential bindings. Never put a URL, key or
+private model name in a command, source file, plan, report or index.
 
-Set these variables in the process environment or Jenkins credential binding.
-Never put a key in a command, source file, plan, report or index.
+| Purpose | Variables |
+| --- | --- |
+| Embedding | `AE_EMBEDDING_URL`, `AE_EMBEDDING_MODEL`, `AE_EMBEDDING_API_KEY` |
+| Rerank | `AE_RERANK_URL`, `AE_RERANK_MODEL`, `AE_RERANK_API_KEY` |
+| Author/repair generation | `AE_GENERATION_URL`, `AE_GENERATION_MODEL`, `AE_GENERATION_API_KEY` |
+| Exploration model | `AE_EXPLORATION_URL`, `AE_EXPLORATION_MODEL`, `AE_EXPLORATION_API_KEY` |
+| Shared fallback key | `AE_API_KEY` |
 
 ```powershell
-$env:AE_EMBEDDING_API_KEY = $env:MY_APPROVED_EMBEDDING_KEY
-$env:AE_GENERATION_API_KEY = $env:MY_APPROVED_GENERATION_KEY
 $env:AE_EMBEDDING_URL = 'https://your-approved-gateway.example/v1'
-$env:AE_EMBEDDING_MODEL = 'Qwen3-Embedding-4B'
+$env:AE_EMBEDDING_MODEL = '<embedding-model-logical-name>'
+$env:AE_EMBEDDING_API_KEY = $env:MY_APPROVED_EMBEDDING_KEY
+$env:AE_RERANK_URL = 'https://your-approved-gateway.example/v1'
+$env:AE_RERANK_MODEL = '<rerank-model-logical-name>'
+$env:AE_RERANK_API_KEY = $env:MY_APPROVED_RERANK_KEY
 $env:AE_GENERATION_URL = 'http://127.0.0.1:7864/v1'
-$env:AE_GENERATION_MODEL = 'deepseek-v4.1-flash'
-agent-e2e index --embedding-url $env:AE_EMBEDDING_URL --embedding-model $env:AE_EMBEDDING_MODEL
+$env:AE_GENERATION_MODEL = '<generation-model-logical-name>'
+$env:AE_GENERATION_API_KEY = $env:MY_APPROVED_GENERATION_KEY
+$env:AE_EXPLORATION_URL = 'https://your-approved-gateway.example/v1'
+$env:AE_EXPLORATION_MODEL = '<exploration-model-logical-name>'
+$env:AE_EXPLORATION_API_KEY = $env:MY_APPROVED_EXPLORATION_KEY
+agent-e2e index --embedding --output .agent-e2e/knowledge.npz
+agent-e2e index --check --output .agent-e2e/knowledge.npz --embedding-model "$env:AE_EMBEDDING_MODEL"
 agent-e2e maintain --db .agent-e2e/knowledge.npz --proposer tools/openai_model.py
+agent-e2e explore-agent examples/explore-agent/manifest.json --portal --model-provider openai
 ```
 
 The client accepts HTTPS or loopback HTTP only, bounds request and response
-size, validates embedding dimensions and parses structured JSON. It does not
-send anything unless the optional URL is configured. Remote semantic search
-requires the same embedding settings used to build the index. The default
-offline index remains the reproducible choice for CI and public examples.
+size, validates embedding dimensions, rerank indices/scores, structured JSON
+and tool-call schemas, and never stores raw model content or reasoning. It does
+not send anything unless the optional endpoint is configured. Remote semantic
+search requires the same embedding settings used to build the index. The
+default offline index remains the reproducible choice for CI and public
+examples. Explicit `--embedding-url`/`--embedding-model` flags remain available
+for isolated tests; prefer environment variables elsewhere. Explicit
+`--knowledge-mode`/`--rerank` failures block or mark a fallback as described in
+[retrieval design](retrieval.md).
 
 ## Data and parallel execution
 
@@ -211,8 +257,17 @@ The [stage driver](../tools/ci.py) uses fixed commands on Windows and Unix. The 
 parent/child topology, verify-then-full loop and hour-scale session constraints are
 described in [CI and unattended maintenance](architecture.md#ci-and-unattended-maintenance).
 [Jenkinsfile.parallel](../Jenkinsfile.parallel) is a sanitized parent fan-out example:
-it pins a commit, triggers child groups with `GIT_REF`, copies `artifacts/**`, runs
-`agent-e2e aggregate` and publishes the merged report.
+it pins a commit, triggers child groups with `GIT_REF`/`FEATURE`, copies
+`artifacts/**` and `child-manifest.json`, runs
+`agent-e2e aggregate --require-manifests --expected-commit <pinned>` and publishes
+the merged report. Child runs write `child-manifest.json` through
+`maintain --child-manifest child-manifest.json --commit <sha> --feature <name>`
+(CI drivers derive commit/feature from `AE_COMMIT`/`GIT_COMMIT` and
+`AE_FEATURE`/`FEATURE`). The manifest carries commit, feature, total, passed,
+failed, blocked, unstable, cleanup status and a local relative report path.
+Parent aggregation fails on a missing manifest/report, count or commit mismatch
+or cleanup failure, and keeps blocked, unstable or cleanup-unknown children from
+becoming `SUCCESS`.
 
 `PREPARE=true` creates a venv and installs the package and Chromium. With `PREPARE=false`
 provide the current checkout installed in the node interpreter and a working browser.

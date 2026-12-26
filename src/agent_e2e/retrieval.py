@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -12,6 +13,7 @@ import numpy as np
 NOTES = Path(__file__).with_name("knowledge")
 DEFAULT_INDEX = Path(".agent-e2e/knowledge.npz")
 STOP = set("the and for use a to or from on is one with if are of as at in an this by".split())
+MANIFEST_SCHEMA = 1
 
 
 def terms(value: str) -> list[str]:
@@ -61,9 +63,67 @@ def chunks(root: Path):
                 block.append(line)
 
 
+def fingerprint_docs(docs) -> str:
+    """Stable corpus fingerprint from relative paths, line ranges and chunk fingerprints."""
+    rows = [[doc["file"], doc["line"], doc["end"], doc.get("fingerprint", "")] for doc in docs]
+    encoded = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode()
+    return hashlib.sha256(encoded).hexdigest()[:16]
+
+
+def model_fingerprint(model: str) -> str:
+    return hashlib.sha256(str(model).encode()).hexdigest()[:16]
+
+
+def manifest_path(path: Path) -> Path:
+    path = Path(path)
+    return path.with_name(path.name + ".manifest.json")
+
+
+def write_sidecar_manifest(path: Path, manifest: dict):
+    if not manifest:
+        return
+    target = manifest_path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile("w", dir=target.parent, delete=False, encoding="utf-8") as handle:
+        json.dump(manifest, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+    Path(handle.name).replace(target)
+
+
+def _manifest_from_saved(saved, path: Path) -> dict:
+    if "manifest" in saved:
+        try:
+            value = json.loads(str(saved["manifest"]))
+        except json.JSONDecodeError:
+            value = None
+        if isinstance(value, dict):
+            return value
+    sidecar = manifest_path(path)
+    if sidecar.is_file():
+        try:
+            value = json.loads(sidecar.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            value = None
+        if isinstance(value, dict):
+            return value
+    return {}
+
+
+def _lexical_manifest(docs, extra=None) -> dict:
+    return {
+        "schema": MANIFEST_SCHEMA,
+        "kind": "lexical",
+        "chunks": len(docs),
+        "corpus_fingerprint": fingerprint_docs(docs),
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
+        **(extra or {}),
+    }
+
+
 class Library:
-    def __init__(self, docs, words, counts, basis):
+    def __init__(self, docs, words, counts, basis, manifest=None):
         self.docs, self.words, self.counts, self.basis = docs, words, counts, basis
+        self.manifest = dict(manifest or {})
         self.lookup = {word: n for n, word in enumerate(words)}
         self.lengths = counts.sum(axis=1)
         self.idf = np.log((len(docs) + 1) / (1 + (counts > 0).sum(axis=0))) + 1
@@ -71,8 +131,10 @@ class Library:
         self.vectors = vectors / np.maximum(1e-10, np.linalg.norm(vectors, axis=1, keepdims=True))
 
     @classmethod
-    def build(cls, root: Path = NOTES):
-        docs = list(chunks(root))
+    def from_docs(cls, docs):
+        docs = list(docs)
+        if len(docs) > 2048:
+            raise ValueError("Split this corpus into indexes of at most 2048 sections")
         rows = [
             Counter(terms(doc["section"] + " " + doc["section"] + " " + doc["text"]))
             for doc in docs
@@ -80,8 +142,6 @@ class Library:
         freq = Counter(term for row in rows for term in row)
         if not freq:
             raise ValueError("No searchable Markdown in this directory")
-        if len(docs) > 2048:
-            raise ValueError("Split this corpus into indexes of at most 2048 sections")
         words = [w for w, _ in freq.most_common(8192)]
         mapping = {w: i for i, w in enumerate(words)}
         counts = np.zeros((len(rows), len(words)), dtype=np.float32)
@@ -97,29 +157,39 @@ class Library:
             q, _ = np.linalg.qr(sketch)
             weights = q.T @ weights
         _, _, vt = np.linalg.svd(weights, full_matrices=False)
-        return cls(docs, words, counts, vt[:rank].T)
+        return cls(docs, words, counts, vt[:rank].T, _lexical_manifest(docs))
+
+    @classmethod
+    def build(cls, root: Path = NOTES):
+        return cls.from_docs(list(chunks(root)))
 
     def save(self, path: Path):
+        path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
+        manifest = _lexical_manifest(
+            self.docs,
+            {"created": self.manifest.get("created") or _stamp()},
+        )
+        self.manifest = manifest
         with NamedTemporaryFile(dir=path.parent, delete=False) as f:
             np.savez_compressed(
                 f,
+                kind="lexical",
                 docs=json.dumps(self.docs, ensure_ascii=False),
                 words=self.words,
                 counts=self.counts,
                 basis=self.basis,
+                manifest=json.dumps(manifest, ensure_ascii=False),
             )
         Path(f.name).replace(path)
+        write_sidecar_manifest(path, manifest)
 
     @classmethod
     def read(cls, path: Path):
         with np.load(path, allow_pickle=False) as saved:
-            return cls(
-                json.loads(str(saved["docs"])),
-                saved["words"].tolist(),
-                saved["counts"],
-                saved["basis"],
-            )
+            docs = json.loads(str(saved["docs"]))
+            manifest = _manifest_from_saved(saved, Path(path))
+            return cls(docs, saved["words"].tolist(), saved["counts"], saved["basis"], manifest)
 
     def search(self, query: str, limit: int = 3):
         tokens = Counter(terms(query))
@@ -148,6 +218,57 @@ class Library:
             }
             for i, score in fused.most_common(limit)
         ]
+
+
+def _stamp() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def index_status(path: Path, root: Path | None = None, model: str | None = None) -> dict:
+    """Report whether an index still matches its recorded corpus and embedding model."""
+    path = Path(path)
+    if not path.is_file():
+        return {"fresh": False, "reasons": ["missing"], "kind": "", "manifest": {}}
+    try:
+        with np.load(path, allow_pickle=False) as saved:
+            kind = str(saved["kind"]) if "kind" in saved else "lexical"
+            manifest = _manifest_from_saved(saved, path)
+            docs = json.loads(str(saved["docs"])) if "docs" in saved else []
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        return {
+            "fresh": False,
+            "reasons": ["unreadable"],
+            "kind": "",
+            "manifest": {},
+            "error": type(exc).__name__,
+        }
+    reasons = []
+    if not manifest:
+        reasons.append("manifest-missing")
+    elif manifest.get("corpus_fingerprint") != fingerprint_docs(docs):
+        reasons.append("manifest-corpus-mismatch")
+    current = None
+    if root is not None:
+        try:
+            current = fingerprint_docs(list(chunks(Path(root))))
+        except (OSError, ValueError):
+            reasons.append("corpus-unreadable")
+        else:
+            if manifest.get("corpus_fingerprint") != current:
+                reasons.append("corpus-changed")
+    if model is not None:
+        if kind != "openai-compatible-embedding":
+            reasons.append("not-an-embedding-index")
+        elif manifest.get("model_fingerprint") != model_fingerprint(model):
+            reasons.append("model-changed")
+    return {
+        "fresh": not reasons,
+        "reasons": reasons,
+        "kind": kind,
+        "chunks": len(docs),
+        "corpus_fingerprint": current or fingerprint_docs(docs),
+        "manifest": manifest,
+    }
 
 
 def library(path: Path | None):

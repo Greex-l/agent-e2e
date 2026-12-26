@@ -6,6 +6,7 @@ import pytest
 from agent_e2e.cli import main
 from agent_e2e.runner import run_suite
 from agent_e2e.shards import FLAKY, inspect_group, prepare
+from agent_e2e.triage import diagnose_flaky
 
 
 def test_flaky_suite_passes_on_base(tmp_path):
@@ -21,15 +22,17 @@ def test_flaky_suite_passes_on_base(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("case_id", "variant", "reason", "timeout"),
+    ("case_id", "variant", "reason", "timeout", "root_cause"),
     [
-        ("FLAKY-READY", "slow", "interaction-review", 700),
-        ("FLAKY-SEARCH", "dropped", "product-review", 1000),
-        ("FLAKY-PAGE", "pagination", "product-review", 1000),
-        ("FLAKY-OUTAGE", "error500", "execution", 1000),
+        ("FLAKY-READY", "slow", "interaction-review", 700, "readiness race"),
+        ("FLAKY-SEARCH", "dropped", "product-review", 1000, "dropped request"),
+        ("FLAKY-PAGE", "pagination", "product-review", 1000, "product regression"),
+        ("FLAKY-OUTAGE", "error500", "execution", 1000, "environment outage"),
     ],
 )
-def test_flaky_variants_classify_expected_reason(tmp_path, case_id, variant, reason, timeout):
+def test_flaky_variants_classify_expected_reason(
+    tmp_path, case_id, variant, reason, timeout, root_cause
+):
     cases = prepare(FLAKY, tmp_path / "suite", 0)
     case = next(item for item in cases if item.key == case_id)
     data = run_suite(
@@ -42,6 +45,7 @@ def test_flaky_variants_classify_expected_reason(tmp_path, case_id, variant, rea
     assert not data["ok"]
     row = inspect_group([case], data, variant)[0]
     assert row["status"] == "failed" and row["reason"] == reason
+    assert diagnose_flaky(row, case).category == root_cause
 
 
 def test_drift_classifies_as_locator_review(tmp_path):

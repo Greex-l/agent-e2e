@@ -16,6 +16,7 @@ def command(stage):
     )
     if stage == "prepare":
         Path("ci-summary.json").unlink(missing_ok=True)
+        Path("child-manifest.json").unlink(missing_ok=True)
         if install:
             subprocess.run([sys.executable, "-m", "venv", str(target)], check=True)
             subprocess.run([executable, "-m", "pip", "install", "."], check=True)
@@ -36,6 +37,18 @@ def command(stage):
         "--variant",
         os.getenv("VARIANT", "intermittent"),
     ]
+    commit = os.getenv("AE_COMMIT") or os.getenv("GIT_COMMIT")
+    if commit:
+        args.extend(
+            [
+                "--child-manifest",
+                "child-manifest.json",
+                "--commit",
+                commit,
+                "--feature",
+                os.getenv("AE_FEATURE") or os.getenv("FEATURE") or "shop",
+            ]
+        )
     provider = os.getenv("MODEL_PROVIDER", "reference").lower()
     if provider == "local":
         if install or not Path(os.getenv("AE_MODEL_FILE", "")).is_file():

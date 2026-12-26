@@ -56,10 +56,13 @@ mixed, suspended or cleanup-unknown results never become green.
   UI calls. Expected values, control flow and helpers stay outside the whitelist.
 - **Negative control**: a candidate repair is also run against a deliberately
   faulty app version and must still fail the expected business check.
-- **Knowledge index (RAG)**: cited notes retrieved with BM25, TF-IDF/SVD and RRF,
-  optionally fused with an embedding index.
+- **Knowledge index (RAG)**: one `KnowledgeProvider` contract over lexical,
+  optional embedding, synthetic live and optional rerank routes. Every hit keeps
+  a stable `file#line` range, fingerprint, route and score; provider failures are
+  blocked or explicitly marked as fallback.
 - **Triage**: turning run evidence into a review queue. A fail-then-pass history
-  is `unstable`, never green.
+  is `unstable`, never green. Maintenance also records an evidence-based
+  `FlakyDiagnosis` category, confidence and repair policy for each issue.
 - **Wave and clean streak**: one full-suite run is a wave. Maintenance requires
   consecutive clean waves; suspended issues prevent a verified verdict.
 - **Variant, drift, bug, intermittent, slow, dropped, pagination and error500**:
@@ -68,7 +71,9 @@ mixed, suspended or cleanup-unknown results never become green.
   outage. `bench` runs the original and candidate cases against these controls.
 - **Exploration agent and hybrid retrieval**: optional offline ports in
   `explore_agent/` and `hybrid.py` that reproduce the bounded state machine and
-  the two-route retrieval design without a model key or remote service.
+  the two-route retrieval design without a model key or remote service. The
+  explorer can also run through an OpenAI-compatible tool-call model adapter,
+  and its handoff is validated before authoring consumes it.
 
 ## The complete flow
 
@@ -113,7 +118,7 @@ writes an offline `index.html` report.
 .agents/skills/      author-e2e, repair-e2e and maintain-e2e rules
 src/agent_e2e/       CLI, author/explore, explore_agent, runner/plugin/evidence,
                      guard/bench, maintenance/shards, aggregate, portal, hybrid,
-                     retrieval, report, demo, scenarios, flaky, web
+                     knowledge/retrieval, triage, report, demo, scenarios, flaky, web
 docs/                architecture, engineering, exploration, retrieval, operations
                      (English and zh-CN)
 examples/            fake requirement, exploration manifest and curated results/
@@ -149,8 +154,12 @@ agent-e2e author "Reapplying PAPER10 keeps the discount at $4.00 and total at $3
   --db .agent-e2e/knowledge.npz --out cases --verify
 ```
 
-The author flow retrieves cited passages, asks for one JSON envelope, checks its
-AST and YAML contract, writes the pair, and optionally runs Chromium. `author-fake`
+The author flow retrieves cited passages through the unified `KnowledgeProvider`
+(`--knowledge-mode lexical|embedding|hybrid`, optional `--rerank`; embedding and
+rerank endpoints are configured only through environment variables), asks for one
+JSON envelope, checks its AST and YAML contract, writes the pair, and optionally
+runs Chromium. Results keep the retrieval route, citations, scores and configured
+logical model name; no URL, key or request header is stored. `author-fake`
 uses the same generation endpoint and swaps only the requirement source: it reads
 a local Markdown or JSON file (key, title, component, priority and optional test
 steps). A requirement with multiple test steps becomes one independent Python/YAML
@@ -169,7 +178,9 @@ agent-e2e author-fake examples/fake-requirement.md --out cases --verify \
 
 With `--verify`, a failing run is summarized into bounded failure evidence and
 fed back for a rewrite; `--verify-retries` defaults to 1 and is capped at 2.
-Requirement-tracker read/write stays private; see
+`--handoff DIR` accepts only a `validate_handoff`-checked exploration output
+(`report.md` status done, finalized trace, archived action blocks) as snapshot
+input. Requirement-tracker read/write stays private; see
 [generation boundaries](docs/architecture.md#generation-boundaries).
 
 The optional exploration agent is an offline port of the bounded state machine:
@@ -184,9 +195,23 @@ agent-e2e explore-agent examples/explore-agent/manifest.json --portal \
   --out artifacts/explore-agent
 ```
 
+An interrupted local exploration can continue from its checkpoint with
+`--resume` when the manifest has a stable `origin`. The checkpoint stores bounded
+graph state only and opens a fresh browser context when it resumes; `--portal`
+starts a new random loopback origin per process and therefore cannot be resumed
+across invocations.
+
+```sh
+agent-e2e explore-agent context/manifest.json --out artifacts/explore-agent --resume
+```
+
 The command starts the synthetic loopback portal, signs in with per-process
 credentials that never enter prompts or reports, explores the studio workspace and
-writes `report.md`, `trace.jsonl` and `cli_source/<KEY>/cli_generated.md`. See
+writes `report.md`, `trace.jsonl` and `cli_source/<KEY>/cli_generated.md`. Add
+`--model-provider openai` to drive the same graph through an OpenAI-compatible
+tool-call endpoint configured with `AE_EXPLORATION_URL`, `AE_EXPLORATION_MODEL`
+and an environment-only key; model responses are schema-validated and raw
+content or reasoning is never stored. See
 [exploration design](docs/exploration.md) for the state machine and handoff contract.
 
 ## Run, triage, repair and maintain
@@ -223,24 +248,48 @@ offline HTML with an EN/中文 toggle, an owner filter from the optional YAML
 The bundled `flaky` suite
 shows `locator-review` on the renamed button, `interaction-review` behind the loading
 overlay (`slow`), `product-review` on dropped search and pagination drift, and
-`execution` on the outage variant. Only `locator-review` is auto-repaired; the
-others are suspended and reported.
+`execution` on the outage variant. Maintenance also records a `FlakyDiagnosis`
+with evidence (for example dropped request from `requestfailed` signals, outage
+from network/5xx evidence) and a repair policy; pagination drift stays conservatively
+`product-review` because the stored evidence cannot distinguish it reliably. Only
+`locator-review` is auto-repaired; the others are suspended and reported.
 
-The hybrid retrieval demo mirrors the local vector plus live full-text design with
-a synthetic corpus, reciprocal rank fusion, a page-level fallback for lagging pages
-and an optional reranker switch:
+The unified knowledge provider serves author and maintenance with lexical,
+embedding, synthetic live and optional rerank routes over stable citations.
+`agent-e2e index` records a manifest with corpus, chunk and model fingerprints,
+reuses unchanged embedding vectors, resumes batches from a partial checkpoint and
+`--check` reports stale indexes without contacting the model. `rerank` is off by
+default; an explicitly enabled routing failure blocks or marks an explicit fallback.
+The original hybrid ablation remains as a smoke regression:
 
 ```sh
+agent-e2e index --embedding --output .agent-e2e/knowledge.npz
+agent-e2e index --check --output .agent-e2e/knowledge.npz --embedding-model "$AE_EMBEDDING_MODEL"
+agent-e2e search "cleanup basket" --db .agent-e2e/knowledge.npz --knowledge-mode embedding
 agent-e2e hybrid-search "returns policy within 30 days receipt"
 agent-e2e hybrid-eval --out artifacts/hybrid-eval
+agent-e2e retrieval-eval --out artifacts/retrieval-eval \
+  --min-hit-at-k 0.8 --min-mrr 0.7
 ```
+
+`retrieval-eval` runs the selected `KnowledgeProvider` against the synthetic
+golden-query set in `examples/retrieval-eval/queries.json` (or a JSON file given
+with `--queries`). It writes per-query citations and metrics to an offline
+report and exits nonzero when the quality gate is missed. The default set is
+public and synthetic. Replace it with an authorized corpus-specific set for a
+private deployment without putting that set in this repository.
 
 For an authorized Jenkins connection, follow an existing build or explicitly
 start one with the [operations guide](docs/operations.md). The client validates
 the returned count-only summary and never turns contradictory test evidence
 into green. `agent-e2e aggregate` merges run or maintenance folders into one
-offline count report; [Jenkinsfile.parallel](Jenkinsfile.parallel) is a sanitized
-parent fan-out example that pins a commit, copies child artifacts and calls it.
+offline count report; with `--require-manifests` and `--expected-commit` it
+validates each child `child-manifest.json` (commit, feature, counts sum,
+cleanup state, local relative report path). Missing, mismatched, blocked or
+cleanup-unknown children never become SUCCESS. `maintain --child-manifest PATH
+--commit SHA` writes that summary locally; [Jenkinsfile.parallel](Jenkinsfile.parallel)
+is a sanitized parent fan-out example that pins a commit, copies child artifacts
+and calls it.
 
 ## What you will see
 
@@ -289,11 +338,12 @@ deployment results.
 
 | Exercise | Observation |
 | --- | --- |
-| `python -m pytest -q` | 119 tests passed |
+| `python -m pytest -q` | 187 tests passed |
 | `agent-e2e bench` | 5/5 controls matched: baseline pass, drift failure, candidate pass, 3× repeat pass, faulty-price regression detected |
 | 103-case base maintenance (`--baskets 100 --workers 4 --shards 8 --streak 1 --probe 1 --rounds 0`) | 103/103 passed in one wave, 50.64 s; 100 baskets created and 100 cleaned, 103 verified cleanup rows |
 | Intermittent maintenance (`--variant intermittent --baskets 1 --streak 2`) | 4 cases, 3 waves, 1 unstable repaired, 60.55 s, verified |
 | `agent-e2e hybrid-eval` | vector top-1 0.75 / hit@3 0.875 / MRR 0.812 / fresh page 0; hybrid 0.875 / 0.875 / 0.896 / fresh page 1; hybrid+rerank 0.75 / 0.875 / 0.833 / fresh page 1 |
+| `agent-e2e retrieval-eval` | synthetic golden set: top-1 0.8 / hit@K 1.0 / MRR 0.9 / blocked 0 |
 | `agent-e2e explore-agent ... --portal` | status done, login ok, 5 steps, handoff files written |
 
 The rerank switch is off by default: in this small set it lowered top-1 on an
@@ -355,6 +405,7 @@ ruff format --check .
 python -m pytest -q
 agent-e2e bench
 agent-e2e hybrid-eval --out artifacts/hybrid-eval
+agent-e2e retrieval-eval --out artifacts/retrieval-eval
 python tools/release.py
 ```
 

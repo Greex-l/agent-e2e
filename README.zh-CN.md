@@ -51,14 +51,18 @@ Agent E2E 将验收标准和浏览器探索结果转成成对的 Python 与 YAML
 - **Guard**：AST diff 检查，只允许修改已知 UI 调用里的字面量定位器。预期值、控制流
   和 helper 都不在编辑白名单内。
 - **负向对照**：候选修复还要在故意出错的 app 版本上运行，并且必须仍在预期业务检查处失败。
-- **知识索引（RAG）**：用 BM25、TF-IDF/SVD 和 RRF 检索带引用的笔记，可选融合 embedding 索引。
+- **知识索引（RAG）**：统一 `KnowledgeProvider` 契约覆盖词法、可选 embedding、合成实时和可选 rerank 路由。
+  每个结果都保留稳定的 `file#line` 行号范围、指纹、路由和分数；显式启用的路由不可用时进入
+  blocked 或明确标记 fallback。
 - **Triage**：把运行证据转成复核队列。失败后通过的历史标记为 `unstable`，不算通过。
+  维护流程还会为每个问题记录基于证据的 `FlakyDiagnosis` 类别、置信度和修复策略。
 - **波次与连续通过**：一次全量运行是一轮波次。维护要求连续干净波次；挂起项会阻止给出通过结论。
 - **Variant、drift、bug、intermittent、slow、dropped、pagination 和 error500**：
   合成商店的运行模式，用于复现 UI 漂移、总价缺陷、重试后通过、加载遮罩竞态、
   搜索请求丢失、分页行漂移和页面不可用；`bench` 用这些对照运行原始和候选用例。
 - **探索 Agent 与混合检索**：`explore_agent/` 和 `hybrid.py` 是可选的离线移植，
-  不需要模型 Key 或远端服务即可复现受限状态机和双路检索设计。
+  不需要模型 Key 或远端服务即可复现受限状态机和双路检索设计。探索器也可以切换到
+  OpenAI 兼容 tool-call 模型适配器，并且只有通过 handoff 校验的结果才能进入 author。
 
 ## 完整流程
 
@@ -102,7 +106,7 @@ loopback 端口启动合成商店，并生成离线 `index.html` 报告。
 .agents/skills/      author-e2e、repair-e2e 和 maintain-e2e 规则
 src/agent_e2e/       CLI、author/explore、explore_agent、runner/plugin/evidence、
                      guard/bench、maintenance/shards、aggregate、portal、hybrid、
-                     retrieval、report、demo、scenarios、flaky、web
+                     knowledge/retrieval、triage、report、demo、scenarios、flaky、web
 docs/                architecture、engineering、exploration、retrieval、operations
                      （英文和中文版本）
 examples/            假需求、探索 manifest 和精选用例结果 results/
@@ -136,8 +140,10 @@ agent-e2e author "重复应用 PAPER10 后折扣仍为 $4.00，总价仍为 $36.
   --db .agent-e2e/knowledge.npz --out cases --verify
 ```
 
-author 会检索带引用的段落，请求一个 JSON 封装，检查 AST 和 YAML 契约，写出成对文件，
-并可选地启动 Chromium 验证。`author-fake` 使用同一个生成端点，只替换需求来源：从本地
+author 通过统一 `KnowledgeProvider` 检索带引用的段落（`--knowledge-mode lexical|embedding|hybrid`，
+可选 `--rerank`；embedding 和 rerank 服务只从环境变量读取配置），请求一个 JSON 封装，
+检查 AST 和 YAML 契约，写出成对文件，并可选地启动 Chromium 验证。生成结果保留检索路由、
+引用、分数和配置的逻辑模型名，但不保存 URL、Key 或请求头。`author-fake` 使用同一个生成端点，只替换需求来源：从本地
 Markdown 或 JSON 文件读取 key、title、component、priority 和可选 test steps。含多个
 测试步骤的需求会按步骤生成独立的 Python/YAML 用例对（`KEY-01`、`KEY-02`……），仍然
 保持一个场景一个文件一个函数，并在计划中保留原需求 key、原始措辞和步骤序号。
@@ -152,8 +158,9 @@ agent-e2e author-fake examples/fake-requirement.md --out cases --verify \
 ```
 
 带 `--verify` 时，失败运行会整理成有界失败证据并回传给模型重写；`--verify-retries`
-默认为 1，最多 2 次。需求系统读写与回写保持私有，详见
-[生成链路边界](docs/architecture.md#generation-boundaries)。
+默认为 1，最多 2 次。`--handoff DIR` 只接受通过 `validate_handoff` 校验的探索输出
+（报告状态 done、trace 已 finalize 且动作块已归档）作为 snapshot 输入。需求系统读写与
+回写保持私有，详见[生成链路边界](docs/architecture.md#generation-boundaries)。
 
 可选的探索 Agent 是受限状态机的离线移植：manifest 上下文、恒定预算消息重建、紧凑
 页面摘要、确定性双语登录与条款处理、被动轮次熔断、防幻觉完成门以及交接文件。默认使用
@@ -165,9 +172,20 @@ agent-e2e explore-agent examples/explore-agent/manifest.json --portal \
   --out artifacts/explore-agent
 ```
 
+本地探索中断后，如果 manifest 配置了稳定的 `origin`，可以使用 `--resume` 从
+checkpoint 继续。checkpoint 只保存有界的状态机状态，恢复时会创建新的 browser context；
+`--portal` 每次进程启动都会使用新的随机回环 origin，因此不能跨进程恢复。
+
+```sh
+agent-e2e explore-agent context/manifest.json --out artifacts/explore-agent --resume
+```
+
 命令会启动合成 loopback Portal，用仅存在于进程内的随机凭据登录（凭据不会进入提示词
 或报告），探索 studio 工作区并写出 `report.md`、`trace.jsonl` 和
-`cli_source/<KEY>/cli_generated.md`。状态机与交接契约见[探索设计](docs/exploration.md)。
+`cli_source/<KEY>/cli_generated.md`。加上 `--model-provider openai` 后，同一个状态机
+可以通过环境变量 `AE_EXPLORATION_URL`、`AE_EXPLORATION_MODEL` 和仅存在于环境中的 Key
+调用 OpenAI 兼容 tool-call 端点；模型响应必须通过工具 schema 校验，原始内容和推理内容
+不会写入报告。状态机与交接契约见[探索设计](docs/exploration.md)。
 
 ## 执行、诊断、修复和维护
 
@@ -197,20 +215,39 @@ maintain 保留每次尝试，把缺失或跳过的用例标为 blocked，检查
 
 内置 `flaky` 套件展示：
 按钮改名得到 `locator-review`，加载遮罩（`slow`）得到 `interaction-review`，搜索丢失和
-分页漂移得到 `product-review`，页面不可用得到 `execution`。只有 `locator-review` 会
-自动修复，其余挂起并如实报告。
+分页漂移得到 `product-review`，页面不可用得到 `execution`。维护还会记录 `FlakyDiagnosis`
+及证据（例如由 `requestfailed` 信号识别 dropped request，由网络/5xx 证据识别 outage）
+和修复策略；分页漂移因现有证据不足以可靠区分，保守地保留为 `product-review`。只有
+`locator-review` 会自动修复，其余挂起并如实报告。
 
-混合检索演示用合成语料复现本地向量加实时全文检索的设计，包含 RRF 融合、滞后页面的
-页级回退和可选重排开关：
+统一知识 provider 为 author 和 maintenance 提供词法、embedding、合成实时和可选 rerank
+路由，并保留稳定引用。`agent-e2e index` 写入包含语料、分块和模型指纹的 manifest，复用未变
+分块的 embedding 向量，从部分 checkpoint 继续批次，`--check` 可以在不调用模型的情况下
+检测过期索引。rerank 默认关闭；显式启用后路由失败会 blocked 或明确标记 fallback。原有
+混合检索消融继续作为 smoke regression：
 
 ```sh
+agent-e2e index --embedding --output .agent-e2e/knowledge.npz
+agent-e2e index --check --output .agent-e2e/knowledge.npz --embedding-model "$AE_EMBEDDING_MODEL"
+agent-e2e search "cleanup basket" --db .agent-e2e/knowledge.npz --knowledge-mode embedding
 agent-e2e hybrid-search "returns policy within 30 days receipt"
 agent-e2e hybrid-eval --out artifacts/hybrid-eval
+agent-e2e retrieval-eval --out artifacts/retrieval-eval \
+  --min-hit-at-k 0.8 --min-mrr 0.7
 ```
+
+`retrieval-eval` 使用选定的 `KnowledgeProvider` 运行合成 golden query 集。
+默认查询位于 `examples/retrieval-eval/queries.json`，也可以用 `--queries` 指定另一个
+JSON 文件。命令会写出逐条引用和指标的离线报告，质量门槛不满足时返回非零状态码。
+默认查询和语料都是公开合成内容。私有部署可以通过 `--queries` 使用已授权的内部评测集，
+不要把该评测集提交到本仓库。
 
 已授权的 Jenkins 连接可以读取已有构建，也可以在明确要求时启动构建，具体见[运行手册](docs/operations.zh-CN.md)。
 客户端会校验只包含计数的结果，矛盾的测试证据不能被传输成功覆盖。`agent-e2e aggregate`
-可以把多个 run 或 maintenance 目录合并成一份离线计数报告；
+可以把多个 run 或 maintenance 目录合并成一份离线计数报告；加上 `--require-manifests`
+和 `--expected-commit` 后会校验每个子目录的 `child-manifest.json`（commit、feature、
+计数之和、清理状态和本地相对报告路径）。缺失、计数不一致、blocked 或清理状态未知的子任务
+都不会变成 SUCCESS。`maintain --child-manifest PATH --commit SHA` 负责写出该摘要；
 [Jenkinsfile.parallel](Jenkinsfile.parallel) 是脱敏的父 job 并发示例，会固定 commit、
 回收子构建产物并调用该命令。
 
@@ -258,11 +295,12 @@ pytest exits: [1]
 
 | 演练 | 结果 |
 | --- | --- |
-| `python -m pytest -q` | 119 个测试通过 |
+| `python -m pytest -q` | 187 个测试通过 |
 | `agent-e2e bench` | 5/5 对照全部匹配：基线通过、drift 失败、候选通过、drift 重跑 3 次通过、错误价格回归被捕获 |
 | 103 用例 base 维护（`--baskets 100 --workers 4 --shards 8 --streak 1 --probe 1 --rounds 0`） | 单波次 103/103 通过，50.64 s；创建并清理 100 个 basket，103 行 cleanup 全部验证 |
 | intermittent 维护（`--variant intermittent --baskets 1 --streak 2`） | 4 用例、3 波次、修复 1 个不稳定用例、60.55 s、verified |
 | `agent-e2e hybrid-eval` | vector top-1 0.75 / hit@3 0.875 / MRR 0.812 / 新页面 0；hybrid 0.875 / 0.875 / 0.896 / 新页面 1；hybrid+rerank 0.75 / 0.875 / 0.833 / 新页面 1 |
+| `agent-e2e retrieval-eval` | 合成 golden set：top-1 0.8 / hit@K 1.0 / MRR 0.9 / blocked 0 |
 | `agent-e2e explore-agent ... --portal` | 状态 done、登录成功、5 步、写出交接文件 |
 
 重排开关默认关闭：在这组小语料上，它让一条歧义查询的 top-1 变差，与[检索设计](docs/retrieval.md)
@@ -315,6 +353,7 @@ ruff format --check .
 python -m pytest -q
 agent-e2e bench
 agent-e2e hybrid-eval --out artifacts/hybrid-eval
+agent-e2e retrieval-eval --out artifacts/retrieval-eval
 python tools/release.py
 ```
 

@@ -41,11 +41,11 @@ def test_openai_compatible_embeddings_and_chat():
         worker.start()
         try:
             client = OpenAICompatible(f"http://127.0.0.1:{server.server_port}/v1", token, timeout=3)
-            assert client.embeddings(["one", "two"], "Qwen3-Embedding-4B")[1] == [2.0, 1.0]
+            assert client.embeddings(["one", "two"], "embedding-demo")[1] == [2.0, 1.0]
             assert json.loads(
                 client.chat(
                     [{"role": "user", "content": "choose"}],
-                    "deepseek-v4.1-flash",
+                    "generation-demo",
                     json_object=False,
                 )
             ) == {"target": "buy-print"}
@@ -93,6 +93,90 @@ def test_provider_rejects_public_http_and_bad_payloads():
         OpenAICompatible("https://example.invalid/v1?token=hidden")
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        [
+            {"index": 0, "embedding": [1.0]},
+            {"index": 0, "embedding": [2.0]},
+        ],
+        [{"embedding": [1.0]}, {"embedding": [2.0]}],
+        [
+            {"index": 0, "embedding": [1.0]},
+            {"index": 2, "embedding": [2.0]},
+        ],
+        [
+            {"index": -1, "embedding": [1.0]},
+            {"index": 0, "embedding": [2.0]},
+        ],
+        [
+            {"index": True, "embedding": [1.0]},
+            {"index": 1, "embedding": [2.0]},
+        ],
+        [
+            {"index": "0", "embedding": [1.0]},
+            {"index": 1, "embedding": [2.0]},
+        ],
+        ["bad", {"index": 0, "embedding": [1.0]}],
+    ],
+)
+def test_embeddings_reject_duplicate_missing_or_out_of_range_indexes(data):
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            encoded = json.dumps({"data": data}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+
+        def log_message(self, *_):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        worker = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        worker.start()
+        try:
+            client = OpenAICompatible(f"http://127.0.0.1:{server.server_port}/v1", timeout=3)
+            with pytest.raises(RuntimeError):
+                client.embeddings(["one", "two"], "embedding-demo")
+        finally:
+            server.shutdown()
+            worker.join()
+
+
+def test_embeddings_map_by_strict_index_order():
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            payload = {
+                "data": [
+                    {"index": 1, "embedding": [2.0, 0.0]},
+                    {"index": 0, "embedding": [1.0, 0.0]},
+                ]
+            }
+            encoded = json.dumps(payload).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+
+        def log_message(self, *_):
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        worker = Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        worker.start()
+        try:
+            client = OpenAICompatible(f"http://127.0.0.1:{server.server_port}/v1", timeout=3)
+            assert client.embeddings(["one", "two"], "embedding-demo") == [[1.0, 0.0], [2.0, 0.0]]
+        finally:
+            server.shutdown()
+            worker.join()
+
+
 def test_embedding_index_round_trip(tmp_path):
     notes = tmp_path / "notes"
     notes.mkdir()
@@ -105,7 +189,7 @@ def test_embedding_index_round_trip(tmp_path):
         def embeddings(self, texts, model):
             return [[1.0, 0.0] if "button" in text.lower() else [0.0, 1.0] for text in texts]
 
-    index = EmbeddingLibrary.build(notes, FakeClient(), "Qwen3-Embedding-4B")
+    index = EmbeddingLibrary.build(notes, FakeClient(), "embedding-demo")
     path = tmp_path / "remote.npz"
     index.save(path)
     loaded = EmbeddingLibrary.read(path)

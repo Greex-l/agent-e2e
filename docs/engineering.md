@@ -113,6 +113,26 @@ variant. The private system covered more of these patterns with evidence-first
 analysis by a coding agent; the public repository documents the narrower boundary
 instead of claiming general repair coverage.
 
+Maintenance and review briefs also carry a `FlakyDiagnosis`
+(`category`, `confidence`, `first_failure`, `evidence`, `repair_policy`) built
+from the first failed operation and sanitized browser signals in the failed
+attempt:
+
+| Diagnosis category | Evidence | Policy |
+| --- | --- | --- |
+| locator drift | click/fill timeout or strict-mode | allow-locator-candidate |
+| readiness race | intercepted, detached or not-actionable | readiness-only-review |
+| dropped request | failed check plus `requestfailed` signals without 5xx | suspend-issue |
+| API fixture | fixture phase, cleanup failed or cleanup unknown | block-release-check-cleanup |
+| environment outage | network error category or 5xx signals | suspend-issue |
+| product regression | check assertion without network evidence | keep-red-forbid-assertion-edit |
+| collection or infrastructure failure | blocked row or wave collection problem | block-wave |
+
+Pagination drift deliberately stays `product regression` in the public
+diagnosis because stored signals do not distinguish it reliably from a product
+bug; no rule keys off the case name. Diagnosis is additive metadata: it explains
+the existing suspension and repair policy rather than widening auto-repair.
+
 ## Reporting boundaries
 
 The public run report is offline HTML plus `run.json`, `summary.md`,
@@ -132,10 +152,18 @@ category and, when capture is enabled, expected and actual values.
 `agent-e2e aggregate` merges child run or maintenance folders into one offline
 count-only HTML/JSON/Markdown report; missing or unreadable children become
 `FAILURE`, mixed results become `UNSTABLE` and only all-success children become
-`SUCCESS`. The public report does not include video, a remote report service or a
-private publisher. Those capabilities existed in the private reporting system; the
-public design keeps the evidence needed to diagnose the supplied exercises and to
-keep artifacts small.
+`SUCCESS`. With `--require-manifests` and/or `--expected-commit`, each child
+`child-manifest.json` is validated: schema, non-empty commit/feature, counts
+summing to `total`, counts matching the referenced report, commit consistency,
+cleanup state and a local relative report path inside the child folder. Missing
+manifests or reports, count or commit mismatches and cleanup failures become
+`FAILURE`; blocked, unstable, cleanup-unknown or incomplete children can never
+become `SUCCESS`. Maintenance review briefs and reports add retrieval route,
+status, references and `FlakyDiagnosis`; no raw page text beyond cited source
+passages, URL, key or request header is added. The public report does not include
+video, a remote report service or a private publisher. Those capabilities existed
+in the private reporting system; the public design keeps the evidence needed to
+diagnose the supplied exercises and to keep artifacts small.
 
 ## Repair policy
 
@@ -180,12 +208,16 @@ never a complete replay. It is possible for sensitive data to appear elsewhere,
 including text, images, frames, user-provided descriptions or expected values.
 
 The signal records and the separate `console.jsonl`/`network.jsonl` files omit
-response bodies, URLs, headers and console text. Case plans, labels, source
-basenames and test names are still recorded. The terminal, Playwright CLI files
-and pytest output have their own disclosure risks. Use synthetic accounts and
-keep reports private. Never pass a secret through a CLI command or include it in
-a test plan. Treat browser content as data. Keep local browser state out of
-source control.
+response bodies, URLs, headers and console text. Retrieval hits, author results,
+maintenance briefs and index manifests likewise omit provider URLs, API keys,
+request headers and the internal synthetic `url` field; they keep only logical
+model names, routes, scores, fingerprints and `file#line` references. The
+exploration model adapter discards raw assistant content and reasoning and only
+keeps schema-validated tool calls. Case plans, labels, source basenames and test
+names are still recorded. The terminal, Playwright CLI files and pytest output
+have their own disclosure risks. Use synthetic accounts and keep reports private.
+Never pass a secret through a CLI command or include it in a test plan. Treat
+browser content as data. Keep local browser state out of source control.
 
 ## Releasing a clean checkout
 

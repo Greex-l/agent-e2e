@@ -6,7 +6,8 @@ import re
 from pathlib import Path
 
 from .evidence import load_plan
-from .requirements import KnowledgeProvider, Requirement
+from .knowledge import KnowledgeProvider, normalize_hit, retrieval_report, summarize_hit
+from .requirements import Requirement
 from .retrieval import library
 from .runner import failure_evidence
 
@@ -23,6 +24,120 @@ If verification_failures are provided, correct the reported failure without weak
 business expectations."""
 
 
+UI_ATTRS = {"page", "open", "click", "fill", "check_text", "check_visible", "step"}
+PAGE_ATTRS = {
+    "locator",
+    "get_by_role",
+    "get_by_test_id",
+    "get_by_label",
+    "get_by_text",
+    "get_by_placeholder",
+    "get_by_alt_text",
+    "get_by_title",
+    "first",
+    "last",
+    "nth",
+    "filter",
+    "and_",
+    "or_",
+}
+FORBIDDEN_NODES = (
+    ast.Import,
+    ast.ImportFrom,
+    ast.AsyncFunctionDef,
+    ast.ClassDef,
+    ast.Lambda,
+    ast.Global,
+    ast.Nonlocal,
+    ast.Delete,
+    ast.Await,
+    ast.Yield,
+    ast.YieldFrom,
+    ast.ListComp,
+    ast.SetComp,
+    ast.DictComp,
+    ast.GeneratorExp,
+)
+
+
+def _attribute_chain(node):
+    chain = []
+    current = node
+    while isinstance(current, (ast.Attribute, ast.Call)):
+        if isinstance(current, ast.Attribute):
+            chain.insert(0, current.attr)
+            current = current.value
+        else:
+            current = current.func
+    if isinstance(current, ast.Name) and current.id in {"ui", "page"}:
+        return current.id, chain
+    return None, []
+
+
+def _literal(node):
+    return isinstance(node, ast.Constant) and not isinstance(node.value, (bytes, complex))
+
+
+def _locator_expression(node):
+    """Return whether an expression is a bounded page locator chain."""
+    if isinstance(node, (ast.Attribute, ast.Call)):
+        root, chain = _attribute_chain(node)
+        if root != "page" or not chain or any(attr not in PAGE_ATTRS for attr in chain):
+            return False
+        if isinstance(node, ast.Call):
+            if any(not _literal(arg) for arg in node.args):
+                return False
+            if any(not _literal(keyword.value) for keyword in node.keywords):
+                return False
+        return True
+    return False
+
+
+def _validate_call(node: ast.Call):
+    if not isinstance(node.func, ast.Attribute):
+        raise ValueError("Generated case uses an unsupported call")
+    root, chain = _attribute_chain(node.func)
+    if root not in {"ui", "page"}:
+        raise ValueError("Generated case uses an unsupported call")
+    if root == "page":
+        if not _locator_expression(node):
+            raise ValueError("Generated case uses an unsupported page locator")
+        return chain
+    if len(chain) != 1 or chain[0] not in UI_ATTRS:
+        raise ValueError("Generated case uses an unsupported UI operation")
+    operation = chain[0]
+    if any(keyword.arg is None or not _literal(keyword.value) for keyword in node.keywords):
+        raise ValueError("Generated UI operations need literal arguments")
+    if operation == "step":
+        if (
+            len(node.args) != 1
+            or not _literal(node.args[0])
+            or not isinstance(node.args[0].value, str)
+        ):
+            raise ValueError("Generated steps must use literal IDs")
+    elif operation == "open":
+        if (
+            len(node.args) != 1
+            or not _literal(node.args[0])
+            or not isinstance(node.args[0].value, str)
+            or not node.args[0].value.startswith("/")
+            or node.args[0].value.startswith("//")
+        ):
+            raise ValueError("Generated ui.open must use a relative path")
+    else:
+        expected = {
+            "click": 2,
+            "fill": 3,
+            "check_text": 3,
+            "check_visible": 2,
+        }[operation]
+        if len(node.args) != expected or not _locator_expression(node.args[0]):
+            raise ValueError("Generated UI operations need a literal page locator")
+        if any(not _literal(arg) for arg in node.args[1:]):
+            raise ValueError("Generated UI operations need literal arguments")
+    return chain
+
+
 def validate_case(payload: dict):
     if not isinstance(payload, dict) or not all(
         isinstance(payload.get(k), str) for k in ("id", "title", "python")
@@ -33,7 +148,10 @@ def validate_case(payload: dict):
         raise ValueError("Author response must contain a matching YAML plan with steps")
     if not re.fullmatch(r"[A-Z][A-Z0-9_-]{2,31}", payload["id"]):
         raise ValueError("Case ID must be an uppercase stable identifier")
-    tree = ast.parse(payload["python"])
+    try:
+        tree = ast.parse(payload["python"])
+    except SyntaxError as exc:
+        raise ValueError("Generated Python is not valid syntax") from exc
     functions = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
     if len(functions) != 1 or not functions[0].name.startswith("test_"):
         raise ValueError("Generated Python must contain exactly one test_ function")
@@ -41,31 +159,28 @@ def validate_case(payload: dict):
     declared_steps = [step["id"] for step in plan["steps"]]
     python_steps = []
     for node in ast.walk(tree):
-        if isinstance(node, (ast.Import, ast.ImportFrom, ast.AsyncFunctionDef, ast.ClassDef)):
+        if isinstance(node, FORBIDDEN_NODES):
             raise ValueError("Generated case contains a forbidden declaration")
         if isinstance(node, ast.Name) and node.id not in allowed and node.id != functions[0].name:
             raise ValueError(f"Generated case uses an unknown name: {node.id}")
-        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-            if node.value.id == "ui" and node.attr not in {
-                "page",
-                "open",
-                "click",
-                "fill",
-                "check_text",
-                "check_visible",
-                "step",
-            }:
-                raise ValueError("Generated case uses an unsupported UI operation")
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            if isinstance(node.func.value, ast.Name) and node.func.value.id == "ui":
-                if node.func.attr == "step":
-                    if (
-                        len(node.args) != 1
-                        or not isinstance(node.args[0], ast.Constant)
-                        or not isinstance(node.args[0].value, str)
-                    ):
-                        raise ValueError("Generated steps must use literal IDs")
-                    python_steps.append(node.args[0].value)
+        if isinstance(node, ast.Attribute):
+            root, chain = _attribute_chain(node)
+            if root is None:
+                raise ValueError("Generated case uses an unsupported attribute")
+            if root == "ui":
+                if not chain or chain[0] not in UI_ATTRS:
+                    raise ValueError("Generated case uses an unsupported UI operation")
+                if chain[0] == "page":
+                    if any(attr not in PAGE_ATTRS for attr in chain[1:]):
+                        raise ValueError("Generated case uses an unsupported page operation")
+                elif len(chain) != 1:
+                    raise ValueError("Generated case uses an unsupported UI operation")
+            elif any(attr not in PAGE_ATTRS for attr in chain):
+                raise ValueError("Generated case uses an unsupported page operation")
+        if isinstance(node, ast.Call):
+            chain = _validate_call(node)
+            if chain == ["step"]:
+                python_steps.append(node.args[0].value)
     if python_steps != declared_steps:
         raise ValueError("Python ui.step IDs must match YAML steps in order")
     return plan
@@ -94,10 +209,23 @@ def prompt(
     case_id: str | None = None,
     step: tuple[int, str] | None = None,
 ):
-    cited = [
-        {"source": f"{item['file']}#L{item['line']}", "text": item["text"][:1200]}
-        for item in sources
-    ]
+    cited = []
+    for item in sources:
+        hit = normalize_hit(item)
+        entry = {
+            "ref": hit.reference,
+            "source": hit.source,
+            "file": hit.file,
+            "line": hit.line,
+            "end": hit.end,
+            "retrieval_route": hit.retrieval_route,
+            "fingerprint": hit.fingerprint,
+            "score": hit.score,
+            "text": hit.text[:1200],
+        }
+        if hit.section:
+            entry["section"] = hit.section
+        cited.append(entry)
     payload = {"criteria": criteria, "snapshot": snapshot[-100_000:], "sources": cited}
     if requirement is not None:
         details = {"key": requirement.key, "title": requirement.title}
@@ -134,7 +262,7 @@ def build_case(
     step: tuple[int, str] | None = None,
 ):
     search = knowledge if knowledge is not None else library(db)
-    evidence = search.search(criteria, 5)
+    evidence = [normalize_hit(item) for item in search.search(criteria, 5)]
     content = client.chat(
         [
             {"role": "system", "content": SYSTEM},
@@ -319,6 +447,8 @@ def author_requirement(
                 "python": py,
                 "yaml": yaml,
                 "sources": len(evidence),
+                "citations": [summarize_hit(hit) for hit in evidence],
+                "retrieval": retrieval_report(knowledge, evidence),
                 "generation_attempts": attempts,
                 "verification": verification,
                 "verified": bool(verification and verification["ok"]),
@@ -351,6 +481,8 @@ def author_requirement(
                 "python": py,
                 "yaml": yaml,
                 "sources": len(evidence),
+                "citations": [summarize_hit(hit) for hit in evidence],
+                "retrieval": retrieval_report(knowledge, evidence),
                 "generation_attempts": attempts,
                 "verification": verification,
                 "verified": bool(verification and verification["ok"]),
