@@ -66,20 +66,31 @@ Agent E2E 将验收标准和浏览器探索结果转成成对的 Python 与 YAML
 
 ## 完整流程
 
-```text
-需求 provider
-    ↓
-Playwright CLI explore → snapshot 和探索证据
-    ↓
-author 编排器 → Python/YAML → AST 和 YAML 契约检查
-    ↓
-pytest 执行器 → 截图、DOM 摘要、events 和离线报告
-    ↓
-triage 与 RAG → 诊断 → 受 guard 约束的定位器候选
-    ↓
-修复验证 → 负向对照 → 连续干净维护波次
-    ↓
-Jenkins 调度和只包含计数的汇总
+```mermaid
+flowchart LR
+    subgraph Assisted [Agent 辅助编写]
+        R[需求与验收标准] --> E[探索<br/>Playwright CLI 或受限状态机]
+        E --> A[编写<br/>AST 与 YAML 契约校验]
+    end
+
+    K[统一 KnowledgeProvider<br/>词法、embedding、实时、重排<br/>稳定行号引用，blocked 或显式 fallback]
+    K -.-> A
+
+    subgraph Deterministic [确定性执行]
+        P[pytest 与 Playwright 隔离执行器<br/>步骤、截图、DOM 摘要和浏览器信号]
+    end
+
+    subgraph Maintenance [证据驱动维护]
+        T[分诊与根因诊断<br/>FlakyDiagnosis 与带引用检索]
+        T -->|定位器漂移| G[受 Guard 约束修复<br/>定位器候选与负向对照]
+        T -->|其他原因| S[挂起问题<br/>产品、Fixture、环境或阻塞]
+        G --> W[维护波次<br/>保留全部尝试与连续通过]
+        S --> W
+        W --> J[Jenkins 父子任务<br/>只聚合计数]
+    end
+
+    A --> P --> T
+    K -.-> T
 ```
 
 普通回归执行期间不会调用模型。生成 provider 是可选项，只能通过环境变量配置。

@@ -77,20 +77,31 @@ mixed, suspended or cleanup-unknown results never become green.
 
 ## The complete flow
 
-```text
-requirement provider
-        ↓
-Playwright CLI explore → snapshot and exploration evidence
-        ↓
-author orchestrator → Python/YAML pair → AST and YAML contracts
-        ↓
-pytest runner → screenshots, DOM outlines, events and offline report
-        ↓
-triage and RAG → diagnosis → guarded locator candidate
-        ↓
-repair verification → negative control → clean maintenance streak
-        ↓
-Jenkins scheduling and count-only summary
+```mermaid
+flowchart LR
+    subgraph Assisted [Agent-assisted authoring]
+        R[Requirement and acceptance criteria] --> E[Explore<br/>Playwright CLI or bounded state machine]
+        E --> A[Author<br/>AST and YAML contracts]
+    end
+
+    K[Shared KnowledgeProvider<br/>lexical, embedding, live, rerank<br/>stable file-line citations, blocked or fallback]
+    K -.-> A
+
+    subgraph Deterministic [Deterministic execution]
+        P[Isolated pytest and Playwright runner<br/>steps, screenshots, DOM outlines and signals]
+    end
+
+    subgraph Maintenance [Evidence-driven maintenance]
+        T[Triage and diagnosis<br/>FlakyDiagnosis and cited retrieval]
+        T -->|locator drift| G[Guarded repair<br/>locator-only candidate and negative control]
+        T -->|other causes| S[Suspended issue<br/>product, fixture, outage or blocked]
+        G --> W[Maintenance waves<br/>all attempts and clean streak]
+        S --> W
+        W --> J[Jenkins parent and child<br/>count-only aggregate]
+    end
+
+    A --> P --> T
+    K -.-> T
 ```
 
 The browser runner does not call a model during normal execution. A generation
