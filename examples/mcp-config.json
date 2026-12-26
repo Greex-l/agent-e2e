@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "agent-e2e-readonly": {
+      "command": "agent-e2e",
+      "args": [
+        "mcp-server",
+        "--report",
+        "artifacts/maintenance/latest",
+        "--knowledge-root",
+        "src/agent_e2e/knowledge"
+      ]
+    }
+  }
+}

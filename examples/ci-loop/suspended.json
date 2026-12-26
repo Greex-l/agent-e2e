@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "resolutions": [
+    {
+      "case": "PRINT-01",
+      "result": "suspended",
+      "note": "Manual review required before any edit."
+    }
+  ]
+}

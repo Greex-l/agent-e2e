@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "resolutions": [
+    {
+      "case": "PRINT-01",
+      "result": "verified",
+      "attempts": 1,
+      "reruns": 0,
+      "note": "Locator candidate verified in isolation with the negative control."
+    }
+  ]
+}

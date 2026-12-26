@@ -130,11 +130,12 @@ loopback 端口启动合成商店，并生成离线 `index.html` 报告。
 ```text
 .agents/skills/      author-e2e、repair-e2e 和 maintain-e2e 规则
 src/agent_e2e/       CLI、author/explore、explore_agent、runner/plugin/evidence、
-                     guard/bench、maintenance/shards、aggregate、portal、hybrid、
-                     knowledge/retrieval、triage、report、demo、scenarios、flaky、web
-docs/                architecture、engineering、exploration、retrieval、operations
-                     （英文和中文版本）
-examples/            假需求、探索 manifest 和精选用例结果 results/
+                     guard/bench、maintenance/shards、aggregate、ci_loop、mcp_server、
+                     portal、hybrid、knowledge/retrieval、triage、report、demo、
+                     scenarios、flaky、web
+docs/                architecture、decisions、engineering、exploration、retrieval、
+                     operations（英文和中文版本）
+examples/            假需求、MCP 配置、CI 闭环样例、探索 manifest 和精选用例结果 results/
 tests/               单元、浏览器和集成测试
 tools/               本地/OpenAI 兼容适配器、CI 驱动和发布检查
 Jenkinsfile          单 job 定时维护流水线
@@ -279,6 +280,38 @@ JSON 文件。命令会写出逐条引用和指标的离线报告，质量门槛
 [Jenkinsfile.parallel](Jenkinsfile.parallel) 是参考父 job 并发示例，会固定 commit、
 回收子构建产物并调用该命令。
 
+### 只读 MCP 桥接
+
+```sh
+agent-e2e mcp-server --report artifacts/maintenance/latest \
+  --knowledge-root src/agent_e2e/knowledge
+```
+
+`mcp-server` 通过标准输入输出的换行分隔 JSON-RPC 提供 MCP 服务，不依赖额外 SDK。
+它暴露只读工具 `get_run_summary`、`list_unstable_cases`、`get_case_evidence` 和
+`search_knowledge`，只读取配置的本地报告和可选知识语料。证据文本有长度上限，
+类似凭据的元数据键会被剥离；不提供 shell、写文件、CI 触发或工单写入。
+客户端配置示例见 [examples/mcp-config.json](examples/mcp-config.json)。
+
+### 本地 CI 报告闭环
+
+```sh
+agent-e2e ci-loop --collect-root examples/ci-loop/initial \
+  --resolutions examples/ci-loop/resolutions.json \
+  --after-collect-root examples/ci-loop/after \
+  --expected-commit demo1234 --out artifacts/ci-loop
+```
+
+`ci-loop` 用 `aggregate` 校验子任务 manifest 和报告，从 failed、blocked、unstable
+和重试后通过（retry-then-passed）用例生成维护队列，并写出
+`aggregate-initial/`、`queue.json`、`gate.json` 和 `report.md`。
+`verified` 处理结果必须声明 `attempts: 1` 且 `reruns: 0`，且只有定位器范围内的
+条目可以被验证为通过。挂起或被拒绝的处理结果会阻塞门禁；即使所有条目都验证通过，
+仍必须通过 `--after-collect-root DIR` 证明维护后的全量父任务回归干净，才能返回
+`verified`（退出码 0）。缺少 manifest、计数不一致、commit 不一致或清理失败会让父任务
+变成 FAILURE 并阻塞闭环。该命令只是基于产物的门禁模拟器，浏览器验证和修复仍由
+`maintain` 与 `run` 负责。可运行示例见 [examples/ci-loop](examples/ci-loop/README.md)。
+
 ## 你会看到什么
 
 成功运行会打印报告路径并写出 `summary.md`：
@@ -318,17 +351,18 @@ pytest exits: [1]
 
 ## 实测结果
 
-2026-12-25 与 2026-12-26 使用内置合成商店、Chromium 和项目虚拟环境得到的本地实测。
+2026-12-25 至 2026-12-27 使用内置合成商店、Chromium 和项目虚拟环境得到的本地实测。
 这些是可复现的演示数据，不是企业部署指标。
 
 | 演练 | 结果 |
 | --- | --- |
-| `python -m pytest -q` | 187 个测试通过 |
+| `python -m pytest -q` | 196 个测试通过 |
 | `agent-e2e bench` | 5/5 对照全部匹配：基线通过、drift 失败、候选通过、drift 重跑 3 次通过、错误价格回归被捕获 |
 | 103 用例 base 维护（`--baskets 100 --workers 4 --shards 8 --streak 1 --probe 1 --rounds 0`） | 单波次 103/103 通过，50.64 s；创建并清理 100 个 basket，103 行 cleanup 全部验证 |
 | intermittent 维护（`--variant intermittent --baskets 1 --streak 2`） | 4 用例、3 波次、修复 1 个不稳定用例、60.55 s、verified |
 | `agent-e2e hybrid-eval` | vector top-1 0.75 / hit@3 0.875 / MRR 0.812 / 新页面 0；hybrid 0.875 / 0.875 / 0.896 / 新页面 1；hybrid+rerank 0.75 / 0.875 / 0.833 / 新页面 1 |
 | `agent-e2e retrieval-eval` | 合成 golden set：top-1 0.8 / hit@K 1.0 / MRR 0.9 / blocked 0 |
+| `agent-e2e ci-loop` 示例 | 重试后通过用例进入队列（queued）；挂起处理阻塞（blocked）；只有零重跑验证且维护后父任务干净时才 verified |
 | `agent-e2e explore-agent ... --portal` | 状态 done、登录成功、5 步、写出交接文件 |
 
 重排开关默认关闭：在这组小语料上，它让一条歧义查询的 top-1 变差，与[检索设计](docs/retrieval.md)
@@ -355,7 +389,8 @@ console 文本。公开版报告是离线 HTML 加 JSON/Markdown，支持 EN/中
 - 产品问题、交互问题、环境问题、缺失、跳过和 cleanup unknown 都会阻止放行。
 - 内置演练中的定位器候选必须通过负向对照。
 
-架构层次和企业能力到公开抽象的映射见[架构说明](docs/architecture.md)。证据和隐私
+架构层次和企业能力到公开抽象的映射见[架构说明](docs/architecture.md)，工程取舍见
+[架构决策](docs/decisions.md)。证据和隐私
 说明见[工程设计](docs/engineering.md)，混合检索背景见[检索设计](docs/retrieval.md)，
 并行运行和 Jenkins 说明见[运行手册](docs/operations.zh-CN.md)。仓库使用 MIT License，
 并附有[安全指引](SECURITY.md)和[贡献指南](CONTRIBUTING.md)。
@@ -369,6 +404,7 @@ console 文本。公开版报告是离线 HTML 加 JSON/Markdown，支持 EN/中
 | 探索状态机设计 | [exploration](docs/exploration.md) |
 | 混合检索与排序研究 | [retrieval](docs/retrieval.md) |
 | 分片、修复循环与 Jenkins | [运行手册](docs/operations.zh-CN.md) · [English](docs/operations.md) |
+| 架构决策：冷启动运行时、RAG 与微调、修复边界、只读工具 | [decisions](docs/decisions.md) |
 
 探索和检索说明描述设计背景，不包含内部 URL、数据或效果指标。企业部署的效果指标有意
 不发布。中文文档覆盖 README 和运行手册，设计说明为英文。

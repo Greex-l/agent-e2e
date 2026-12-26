@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "commit": "demo1234",
+  "feature": "checkout",
+  "status": "blocked",
+  "total": 1,
+  "passed": 0,
+  "failed": 0,
+  "blocked": 0,
+  "unstable": 1,
+  "cleanup": {
+    "verified": 1,
+    "unknown": 0,
+    "failed": 0,
+    "status": "verified"
+  },
+  "cleanup_status": "verified",
+  "report": "artifacts/maintenance-alpha/maintenance.json"
+}

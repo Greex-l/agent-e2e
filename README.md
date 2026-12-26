@@ -148,11 +148,13 @@ writes an offline `index.html` report.
 ```text
 .agents/skills/      author-e2e, repair-e2e and maintain-e2e rules
 src/agent_e2e/       CLI, author/explore, explore_agent, runner/plugin/evidence,
-                     guard/bench, maintenance/shards, aggregate, portal, hybrid,
-                     knowledge/retrieval, triage, report, demo, scenarios, flaky, web
-docs/                architecture, engineering, exploration, retrieval, operations
-                     (English and zh-CN)
-examples/            fake requirement, exploration manifest and curated results/
+                     guard/bench, maintenance/shards, aggregate, ci_loop, mcp_server,
+                     portal, hybrid, knowledge/retrieval, triage, report, demo,
+                     scenarios, flaky, web
+docs/                architecture, decisions, engineering, exploration, retrieval,
+                     operations (English and zh-CN)
+examples/            fake requirement, MCP config, CI loop fixtures, exploration
+                     manifest and curated results/
 tests/               unit, browser and integration tests
 tools/               local and OpenAI-compatible adapters, CI driver, release check
 Jenkinsfile          single-job scheduled maintenance pipeline
@@ -325,6 +327,41 @@ cleanup-unknown children never become SUCCESS. `maintain --child-manifest PATH
 is a reference parent fan-out example that pins a commit, copies child artifacts
 and calls it.
 
+### Read-only MCP bridge
+
+```sh
+agent-e2e mcp-server --report artifacts/maintenance/latest \
+  --knowledge-root src/agent_e2e/knowledge
+```
+
+`mcp-server` speaks newline-delimited JSON-RPC MCP over stdio without an SDK
+dependency. It exposes read-only `get_run_summary`, `list_unstable_cases`,
+`get_case_evidence` and `search_knowledge` tools over the configured local report
+and optional knowledge corpus. Evidence is bounded, credential-like metadata keys
+are stripped and no shell, file write, CI trigger or tracker write is exposed.
+A client configuration example is in [examples/mcp-config.json](examples/mcp-config.json).
+
+### Local CI report loop
+
+```sh
+agent-e2e ci-loop --collect-root examples/ci-loop/initial \
+  --resolutions examples/ci-loop/resolutions.json \
+  --after-collect-root examples/ci-loop/after \
+  --expected-commit demo1234 --out artifacts/ci-loop
+```
+
+`ci-loop` validates child manifests and reports with `aggregate`, derives a
+maintenance queue from failed, blocked, unstable and retry-then-passed cases,
+and writes `aggregate-initial/`, `queue.json`, `gate.json` and `report.md`.
+A `verified` resolution must declare `attempts: 1` and `reruns: 0`, and only
+locator-scope items can be verified. Suspended or rejected resolutions block the
+gate; all-verified items still need `--after-collect-root DIR` to prove a clean
+post-maintenance full parent regression before `verified` (exit 0). Missing
+manifests, count mismatch, commit mismatch or cleanup failure make the parent
+FAILURE and block the loop. This command is an artifact-only gate simulator;
+browser verification and repairs remain in `maintain` and `run`. A runnable
+example is in [examples/ci-loop](examples/ci-loop/README.md).
+
 ## What you will see
 
 A successful run prints the report path and writes `summary.md`:
@@ -366,18 +403,19 @@ exploration handoff) is in [examples/results](examples/results/README.md).
 
 ## Observed results
 
-Local synthetic runs on 2026-12-25 and 2026-12-26 with the bundled demo, Chromium
-and the active virtual environment. These are reproducible demo measurements, not
-enterprise deployment results.
+Local synthetic runs on 2026-12-25 through 2026-12-27 with the bundled demo,
+Chromium and the active virtual environment. These are reproducible demo
+measurements, not enterprise deployment results.
 
 | Exercise | Observation |
 | --- | --- |
-| `python -m pytest -q` | 187 tests passed |
+| `python -m pytest -q` | 196 tests passed |
 | `agent-e2e bench` | 5/5 controls matched: baseline pass, drift failure, candidate pass, 3× repeat pass, faulty-price regression detected |
 | 103-case base maintenance (`--baskets 100 --workers 4 --shards 8 --streak 1 --probe 1 --rounds 0`) | 103/103 passed in one wave, 50.64 s; 100 baskets created and 100 cleaned, 103 verified cleanup rows |
 | Intermittent maintenance (`--variant intermittent --baskets 1 --streak 2`) | 4 cases, 3 waves, 1 unstable repaired, 60.55 s, verified |
 | `agent-e2e hybrid-eval` | vector top-1 0.75 / hit@3 0.875 / MRR 0.812 / fresh page 0; hybrid 0.875 / 0.875 / 0.896 / fresh page 1; hybrid+rerank 0.75 / 0.875 / 0.833 / fresh page 1 |
 | `agent-e2e retrieval-eval` | synthetic golden set: top-1 0.8 / hit@K 1.0 / MRR 0.9 / blocked 0 |
+| `agent-e2e ci-loop` example | queued on retry-then-passed case, blocked on suspended resolution, verified only with zero-rerun resolution and clean after parent |
 | `agent-e2e explore-agent ... --portal` | status done, login ok, 5 steps, handoff files written |
 
 The rerank switch is off by default: in this small set it lowered top-1 on an
@@ -410,7 +448,8 @@ The public project keeps these rules executable.
 - Locator proposals require a negative control where the built-in exercise provides one.
 
 See [architecture](docs/architecture.md) for the layer model and the mapping from
-enterprise capabilities to public abstractions, [engineering notes](docs/engineering.md)
+enterprise capabilities to public abstractions, [decisions](docs/decisions.md) for
+the engineering tradeoffs, [engineering notes](docs/engineering.md)
 for evidence and privacy details, [retrieval design](docs/retrieval.md) for the
 hybrid-retrieval background, and [operations](docs/operations.md) for parallel runs
 and Jenkins. The repository is MIT licensed and includes
@@ -425,6 +464,7 @@ and Jenkins. The repository is MIT licensed and includes
 | Exploration state machine design | [exploration](docs/exploration.md) |
 | Hybrid retrieval and ranking study | [retrieval](docs/retrieval.md) |
 | Shards, repair loop and Jenkins | [operations](docs/operations.md) · [中文](docs/operations.zh-CN.md) |
+| Architecture decisions: cold runtime, RAG vs fine-tune, repair boundary, read-only tools | [decisions](docs/decisions.md) |
 
 The exploration and retrieval notes describe the design background without
 internal URLs, data or measurements. Enterprise deployment measurements are

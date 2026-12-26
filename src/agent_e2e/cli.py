@@ -260,6 +260,45 @@ def parse_args(argv=None):
         help="Child feature label; defaults to the suite feature names",
     )
     maintain.add_argument("--capture", action=argparse.BooleanOptionalAction, default=None)
+    ci_loop = commands.add_parser(
+        "ci-loop", help="Validate local CI child reports and drive a maintenance gate"
+    )
+    ci_loop.add_argument(
+        "--collect-root",
+        type=Path,
+        required=True,
+        help="Parent folder with child reports and child-manifest.json files",
+    )
+    ci_loop.add_argument(
+        "--after-collect-root",
+        type=Path,
+        help="Post-maintenance child report folder used as the full regression gate",
+    )
+    ci_loop.add_argument("--resolutions", type=Path, help="Local verify resolutions JSON")
+    ci_loop.add_argument(
+        "--expected-commit", help="Require every child manifest to pin this commit"
+    )
+    ci_loop.add_argument("--out", type=Path, default=Path("artifacts/ci-loop"))
+    mcp_server = commands.add_parser(
+        "mcp-server", help="Serve read-only report and knowledge tools over MCP stdio"
+    )
+    mcp_server.add_argument(
+        "--report",
+        type=Path,
+        required=True,
+        help="Run or maintenance report folder or JSON file",
+    )
+    mcp_server.add_argument("--db", type=Path, help="Local knowledge index for search_knowledge")
+    mcp_server.add_argument(
+        "--knowledge-mode", choices=["lexical", "embedding", "hybrid"], default="lexical"
+    )
+    mcp_server.add_argument("--knowledge-root", type=Path, help="Markdown or hybrid corpus root")
+    mcp_server.add_argument("--rerank", action="store_true", help="Enable the configured reranker")
+    mcp_server.add_argument(
+        "--knowledge-fallback",
+        action="store_true",
+        help="Mark a lexical fallback instead of blocking when a remote route fails",
+    )
     jenkins = commands.add_parser("jenkins", help="Follow a build or explicitly queue a new one")
     jenkins.add_argument("--job", required=True, help="Folder/job name, relative to Jenkins")
     mode = jenkins.add_mutually_exclusive_group(required=True)
@@ -754,6 +793,29 @@ def main(argv=None) -> int:
             code = maintain(root, args)
             publish_latest(root, "maintenance", args.keep)
             return code
+        if args.action == "ci-loop":
+            from .ci_loop import run_ci_loop
+
+            result = run_ci_loop(
+                args.collect_root,
+                args.out,
+                expected_commit=args.expected_commit,
+                resolutions=args.resolutions,
+                after_collect_root=args.after_collect_root,
+            )
+            print(f"CI loop · {result['status']} · {args.out / 'report.md'}")
+            return 0 if result["status"] == "verified" else 1
+        if args.action == "mcp-server":
+            from .mcp_server import run_stdio
+
+            return run_stdio(
+                report=args.report,
+                db=args.db,
+                knowledge_root=args.knowledge_root,
+                knowledge_mode=args.knowledge_mode,
+                rerank=args.rerank,
+                allow_fallback=args.knowledge_fallback,
+            )
         if args.action == "serve":
             with storefront(args.variant, args.port) as url:
                 print(f"Fieldwork · {args.variant} · {url} (Ctrl+C to stop)", flush=True)

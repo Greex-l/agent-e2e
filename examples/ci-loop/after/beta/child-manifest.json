@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "commit": "demo1234",
+  "feature": "catalog",
+  "status": "verified",
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "blocked": 0,
+  "unstable": 0,
+  "cleanup": {
+    "verified": 1,
+    "unknown": 0,
+    "failed": 0,
+    "status": "verified"
+  },
+  "cleanup_status": "verified",
+  "report": "artifacts/run-beta/run.json"
+}

@@ -22,7 +22,7 @@ Observed summary:
 - Hybrid evaluation: vector top-1 0.75 / hit@3 0.875 / MRR 0.812 / fresh page 0;
   hybrid 0.875 / 0.875 / 0.896 / fresh page 1; hybrid+rerank 0.75 / 0.875 / 0.833 /
   fresh page 1.
-- Full test suite: 187 tests passed (refreshed on 2026-12-26).
+- Full test suite: 196 tests passed (refreshed on 2026-12-27).
 - Bench: 5/5 controls matched.
 
 The `run/` sample is self-contained. The other samples are selected evidence files

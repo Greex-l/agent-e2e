@@ -53,6 +53,7 @@ maintenance and Jenkins
 | API fixture layer | `api.py`, `portal.py` and `scenarios/` | Synthetic setup, ownership, verified cleanup and a loopback portal demo |
 | Repair and guard layer | `guard.py`, `bench.py`, `maintenance.py` | Locator-only changes, candidate isolation and regression-sensitive verification |
 | Maintenance orchestration | `shards.py`, `summary.py`, `maintenance.py`, `aggregate.py` | LPT sharding, retries, review queue, cleanup status, clean streak and count-only aggregation |
+| Local CI loop and agent tool boundary | `ci_loop.py`, `mcp_server.py` | Report-contract maintenance queue gate with zero-rerun resolutions, plus a read-only stdio MCP surface for summaries, evidence and knowledge search |
 | Jenkins scheduling | `jenkins.py`, `Jenkinsfile`, `Jenkinsfile.parallel` | Count-only build polling, single-job maintenance and a reference parent fan-out example |
 
 ## Capability mapping and scope
@@ -222,7 +223,12 @@ count-only summary and never turns contradictory evidence green. The GitHub
 workflow also runs bench, the flaky classification examples, hybrid evaluation,
 the offline exploration demo and the 103-case base suite, then aggregates counts
 and uploads artifacts. `Jenkinsfile.parallel` shows the reference parent fan-out
-shape on a pinned commit without internal job names or agents.
+shape on a pinned commit without internal job names or agents. The public
+`agent-e2e ci-loop` command replays the report-contract part locally: it validates
+child manifests and counts, derives failed/blocked/unstable/retry-then-passed
+queue entries, accepts only zero-rerun locator-scope resolutions and still
+requires a clean post-maintenance parent regression before `verified`. It does
+not run browser tests or edit files.
 
 The enterprise CI added a parent job that split features across bounded child
 jobs on pinned commit references, each with its own profile and shard marker,
@@ -257,6 +263,7 @@ cleanup checks before any external publishing step.
 
 ## Further reading
 
+- [Architecture decisions](decisions.md): cold runtime vs warm state, RAG vs fine-tuning, repair boundary and read-only tools.
 - [Engineering notes](engineering.md): evidence, failure policy, failure taxonomy and privacy.
 - [Exploration design](exploration.md): the exploration state machine and its public boundary.
 - [Retrieval design](retrieval.md): hybrid retrieval, ranking studies and the public index.
