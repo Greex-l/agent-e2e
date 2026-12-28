@@ -123,23 +123,26 @@ embedding 维度）以及同名 `.manifest.json` 旁文件。embedding 构建会
 向量、每批写入部分 checkpoint 并在中断后续跑；`index --check` 会报告语料变化或模型变化导致的过期。
 索引中有原文，需按原始文档的敏感等级保管。检索到的材料和页面文本只用于核对证据。
 
-## 本地模型
+## 模型接口
 
-[示例提案脚本](../tools/local_model.py) 用 `llama-cpp-python` 直接在本机读取 GGUF 聊天模型。
-本次实验用的是 [Qwen2.5-Coder 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF)
-和 Windows CPU 版 `llama-cpp-python` 0.3.2。模型文件和推理库均为可选项，不随仓库分发。
-请使用兼容本机指令集的推理库，将 `AE_MODEL_FILE` 指向已有可信模型的绝对路径。
+推荐使用现有的 OpenAI 兼容适配器和仅存在于环境中的 API Key。
+API 路径默认使用逻辑模型名 `deepseek-v4.1-flash`。
 
 ```powershell
-$env:AE_MODEL_FILE = (Resolve-Path .agent-e2e/model.gguf).Path
-agent-e2e index
-agent-e2e maintain --variant intermittent --db .agent-e2e/knowledge.npz --proposer tools/local_model.py
-python tools/parallel_demo.py .agent-e2e/retired
-agent-e2e maintain --suite .agent-e2e/retired --variant drift --workers 3 --repair-workers 3 --db .agent-e2e/knowledge.npz --proposer tools/local_model.py
+$env:AE_GENERATION_URL = 'https://your-approved-gateway.example/v1'
+$env:AE_GENERATION_MODEL = 'deepseek-v4.1-flash'
+$env:AE_GENERATION_API_KEY = $env:MY_APPROVED_GENERATION_KEY
+$env:AE_EXPLORATION_URL = 'https://your-approved-gateway.example/v1'
+$env:AE_EXPLORATION_MODEL = 'deepseek-v4.1-flash'
+$env:AE_EXPLORATION_API_KEY = $env:MY_APPROVED_EXPLORATION_KEY
+agent-e2e maintain --variant intermittent --db .agent-e2e/knowledge.npz --proposer tools/openai_model.py
+agent-e2e explore-agent examples/explore-agent/manifest.json --portal --model-provider openai
 ```
 
-最后两行会在新目录里准备三条使用同一旧定位器的不同流程，再并行修复。每个提案进程独立加载模型，
-内存不足时先用 `--repair-workers 1`。再次生成演练用例时换一个新目录。
+`AE_*_MODEL` 可以省略，provider 会默认使用 `deepseek-v4.1-flash`。
+地址和 Key 仍然只从环境变量读取。
+
+`tools/local_model.py` 中的 GGUF 适配器继续作为可选本地实验保留，主路径不依赖它。
 
 执行器通过标准输入发送诊断材料、原始脚本和轮次。示例适配器只将相关步骤、失败定位器、
 知识片段和候选控件送入模型。模型可以选择 DOM 中唯一且有知识库依据的测试 ID，也可以选择 `REVIEW`。

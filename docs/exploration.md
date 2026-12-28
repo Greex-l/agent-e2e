@@ -17,7 +17,7 @@ page and write the case pair.
 It also ships an optional port in
 [explore_agent](../src/agent_e2e/explore_agent/graph.py): a pure-Python state machine
 (`login -> explore -> enforce_act | auto_act | finalize`) with an injectable model,
-a deterministic offline policy by default, an OpenAI-compatible tool-call
+a deterministic reference policy for reproducible runs, an OpenAI-compatible tool-call
 adapter and an in-process Playwright adapter for loopback demos. The port keeps
 the design lessons below: manifest context, constant-budget message rebuilding
 (`OPS_TAIL = 15`), compact page digests, deterministic bilingual login and terms
@@ -44,8 +44,9 @@ The state machine depends only on an `ExplorationModel` protocol
 - `DeterministicModel` (alias `GoalModel`): the offline policy used by the demo.
 - `OpenAICompatibleExplorationModel`: calls an OpenAI-compatible
   `/chat/completions` tool-call endpoint configured with `AE_EXPLORATION_URL`,
-  `AE_EXPLORATION_MODEL` and an environment-only key
-  (`AE_EXPLORATION_API_KEY` or `AE_API_KEY`).
+  an optional `AE_EXPLORATION_MODEL` and an environment-only key
+  (`AE_EXPLORATION_API_KEY` or `AE_API_KEY`). The default logical model is
+  `deepseek-v4.1-flash`.
 
 ```sh
 agent-e2e explore-agent examples/explore-agent/manifest.json --portal \

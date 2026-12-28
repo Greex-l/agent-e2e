@@ -23,7 +23,8 @@ Agent E2E 将验收标准和浏览器探索结果转成成对的 Python 与 YAML
 AST/YAML 契约、确定性证据采集、分诊与根因诊断、带负向对照的 guard 修复、连续干净波次
 和只聚合计数。模型在环能力是可选项，只通过环境变量配置：`--model-provider openai` 配合
 `AE_EXPLORATION_*` 驱动探索状态机；`AE_GENERATION_*` 驱动用例编写和修复提案。仓库不内置
-模型 Key。
+模型 Key。API 路径默认使用逻辑模型名 `deepseek-v4.1-flash`，也可以通过对应的
+`AE_*_MODEL` 覆盖。
 
 ## 三个闭环与两条保证
 
@@ -158,8 +159,8 @@ explore 会创建独立 session，打开 origin，执行 snapshot，关闭 sessi
 `explore-agent` 才是独立命令，用来运行有界状态机（恒定上下文预算、页面摘要压缩、
 行动熔断和完成门）；详见[探索设计](docs/exploration.md)。
 
-设置 `AE_GENERATION_URL`、`AE_GENERATION_MODEL` 和仅存在于环境中的 Key 后，可以生成并
-验证用例。
+设置 `AE_GENERATION_URL` 和仅存在于环境中的 Key 后，可以生成并验证用例。
+未设置 `AE_GENERATION_MODEL` 时默认使用 `deepseek-v4.1-flash`。
 
 ```sh
 agent-e2e author "重复应用 PAPER10 后折扣仍为 $4.00，总价仍为 $36.00" \
@@ -191,10 +192,10 @@ agent-e2e author-local examples/fake-requirement.md --out cases --verify \
 （报告状态 done、trace 已 finalize 且动作块已归档）作为 snapshot 输入。外部需求系统
 读写与回写是公开演示之外的扩展点，详见[生成链路边界](docs/architecture.md#generation-boundaries)。
 
-可选的探索 Agent 是受限状态机的离线移植：manifest 上下文、恒定预算消息重建、紧凑
-页面摘要、确定性双语登录与条款处理、被动轮次熔断、防幻觉完成门以及交接文件。默认使用
-确定性离线模型和进程内 Playwright 适配器，因此本地 loopback 演示不需要模型 Key 或
-单独安装 CLI。
+可选的探索 Agent 是受限状态机：manifest 上下文、恒定预算消息重建、紧凑
+页面摘要、确定性双语登录与条款处理、被动轮次熔断、防幻觉完成门以及交接文件。使用
+`--model-provider openai` 时通过 OpenAI 兼容探索模型和进程内 Playwright 适配器运行。
+未设置 `AE_EXPLORATION_MODEL` 时默认使用 `deepseek-v4.1-flash`。
 
 ```sh
 agent-e2e explore-agent examples/explore-agent/manifest.json --portal \
@@ -212,8 +213,9 @@ agent-e2e explore-agent context/manifest.json --out artifacts/explore-agent --re
 命令会启动合成 loopback Portal，用仅存在于进程内的随机凭据登录（凭据不会进入提示词
 或报告），探索 studio 工作区并写出 `report.md`、`trace.jsonl` 和
 `cli_source/<KEY>/cli_generated.md`。加上 `--model-provider openai` 后，同一个状态机
-可以通过环境变量 `AE_EXPLORATION_URL`、`AE_EXPLORATION_MODEL` 和仅存在于环境中的 Key
-调用 OpenAI 兼容 tool-call 端点；模型响应必须通过工具 schema 校验，原始内容和推理内容
+可以通过环境变量 `AE_EXPLORATION_URL` 和仅存在于环境中的 Key 调用 OpenAI 兼容
+tool-call 端点。未设置 `AE_EXPLORATION_MODEL` 时默认使用 `deepseek-v4.1-flash`。
+模型响应必须通过工具 schema 校验，原始内容和推理内容
 不会写入报告。状态机与交接契约见[探索设计](docs/exploration.md)。
 
 ## 执行、诊断、修复和维护

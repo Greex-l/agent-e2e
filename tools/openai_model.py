@@ -25,6 +25,6 @@ def predict(prompt, choices):
 
 
 if __name__ == "__main__":
-    if not os.getenv("AE_GENERATION_URL") or not os.getenv("AE_GENERATION_MODEL"):
-        raise SystemExit("Set AE_GENERATION_URL and AE_GENERATION_MODEL")
+    if not os.getenv("AE_GENERATION_URL"):
+        raise SystemExit("Set AE_GENERATION_URL")
     print(json.dumps(propose(json.load(sys.stdin), predict), ensure_ascii=False))

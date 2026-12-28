@@ -141,25 +141,28 @@ resume from the partial checkpoint; `index --check` reports stale indexes from
 changes or a different embedding model. Inspect the original text before
 accepting a suggestion.
 
-## Local model
+## Model provider
 
-The optional [adapter](../tools/local_model.py) runs a GGUF chat model locally.
-Supply your own trusted, compatible model and install a build of `llama-cpp-python`
-that supports your CPU. The measured example used [Qwen2.5-Coder 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF)
-and `llama-cpp-python` 0.3.2 on Windows. Weights and inference libraries are optional
-and excluded from the repository. Set `AE_MODEL_FILE` to an absolute model path.
+The recommended repair and exploration path uses the existing OpenAI-compatible
+adapter and an environment-only API key. The default logical chat model is
+`deepseek-v4.1-flash`.
 
 ```powershell
-$env:AE_MODEL_FILE = (Resolve-Path .agent-e2e/model.gguf).Path
-agent-e2e index
-agent-e2e maintain --variant intermittent --db .agent-e2e/knowledge.npz --proposer tools/local_model.py
-python tools/parallel_demo.py .agent-e2e/retired
-agent-e2e maintain --suite .agent-e2e/retired --variant drift --workers 3 --repair-workers 3 --db .agent-e2e/knowledge.npz --proposer tools/local_model.py
+$env:AE_GENERATION_URL = 'https://your-approved-gateway.example/v1'
+$env:AE_GENERATION_MODEL = 'deepseek-v4.1-flash'
+$env:AE_GENERATION_API_KEY = $env:MY_APPROVED_GENERATION_KEY
+$env:AE_EXPLORATION_URL = 'https://your-approved-gateway.example/v1'
+$env:AE_EXPLORATION_MODEL = 'deepseek-v4.1-flash'
+$env:AE_EXPLORATION_API_KEY = $env:MY_APPROVED_EXPLORATION_KEY
+agent-e2e maintain --variant intermittent --db .agent-e2e/knowledge.npz --proposer tools/openai_model.py
+agent-e2e explore-agent examples/explore-agent/manifest.json --portal --model-provider openai
 ```
 
-On POSIX set `export AE_MODEL_FILE=/absolute/path/to/model.gguf`. The demo generator
-requires a fresh destination. It makes three distinct journeys share an obsolete control.
-Each concurrent model check loads its own weights. Start with one on small machines.
+`AE_*_MODEL` can be omitted because the provider defaults the chat model to
+`deepseek-v4.1-flash`. The endpoint and key remain environment-only.
+
+The GGUF adapter in [tools/local_model.py](../tools/local_model.py) remains an
+optional local experiment. It is not required by the main model path.
 
 The adapter receives the case, original source, failures, history, plan, current DOM,
 retrieved notes and round number over stdin. Only the relevant locator, action, excerpts

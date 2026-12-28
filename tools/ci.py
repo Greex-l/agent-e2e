@@ -55,9 +55,9 @@ def command(stage):
             raise ValueError("Local inference needs PREPARE=false and a configured AE_MODEL_FILE")
         args.extend(["--proposer", "tools/local_model.py"])
     elif provider == "openai":
-        if install or not os.getenv("AE_GENERATION_URL") or not os.getenv("AE_GENERATION_MODEL"):
+        if install or not os.getenv("AE_GENERATION_URL"):
             raise ValueError(
-                "OpenAI-compatible inference needs PREPARE=false and generation settings"
+                "OpenAI-compatible inference needs PREPARE=false and AE_GENERATION_URL"
             )
         args.extend(["--proposer", "tools/openai_model.py"])
     elif provider != "reference":

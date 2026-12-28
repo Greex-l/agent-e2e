@@ -13,6 +13,11 @@ ENV_KINDS = {
     "exploration": ("AE_EXPLORATION_URL", "AE_EXPLORATION_MODEL", "AE_EXPLORATION_API_KEY"),
 }
 
+DEFAULT_CHAT_MODELS = {
+    "generation": "deepseek-v4.1-flash",
+    "exploration": "deepseek-v4.1-flash",
+}
+
 
 class OpenAICompatible:
     """Use embeddings, rerank or chat endpoints without adding a provider SDK."""
@@ -48,9 +53,10 @@ class OpenAICompatible:
             raise ValueError("Unknown provider kind")
         url_var, model_var, key_var = ENV_KINDS[kind]
         base = os.getenv(url_var, "")
-        model = os.getenv(model_var, "")
-        if not base or not model:
-            raise ValueError(f"Set {url_var} and {model_var}")
+        model = os.getenv(model_var, "") or DEFAULT_CHAT_MODELS.get(kind, "")
+        missing = [name for name, value in ((url_var, base), (model_var, model)) if not value]
+        if missing:
+            raise ValueError("Set " + " and ".join(missing))
         return cls(base, os.getenv(key_var, os.getenv("AE_API_KEY", ""))), model
 
     def _post(self, path: str, payload: dict):
