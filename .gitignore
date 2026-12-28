@@ -14,7 +14,7 @@ storageState*.json
 ci-summary.json
 *.npz
 *.gguf
-artifacts/
+/artifacts/
 test-results/
 playwright-report/
 traces/

@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "status": "verified",
+  "goal": 3,
+  "streak": 3,
+  "workers": 1,
+  "repair_workers": 1,
+  "variant": "intermittent",
+  "proposer": "reference",
+  "seconds": 1.0,
+  "total": 1,
+  "waves": [
+    {
+      "name": "wave-01",
+      "seconds": 1.0,
+      "groups": 1,
+      "problems": [],
+      "ok": true,
+      "cases": [
+        {
+          "id": "PRINT-01",
+          "title": "Apply a studio discount",
+          "feature": "checkout",
+          "status": "passed",
+          "history": [
+            "passed"
+          ],
+          "reason": "passed",
+          "folder": "wave-01/shard-001",
+          "failures": [],
+          "cleanup": "verified"
+        }
+      ]
+    }
+  ],
+  "issues": [],
+  "summary": {
+    "schema": 1,
+    "status": "verified",
+    "goal": 3,
+    "streak": 3,
+    "workers": 1,
+    "repair_workers": 1,
+    "variant": "intermittent",
+    "proposer": "reference",
+    "seconds": 1.0,
+    "total": 1,
+    "waves": 1,
+    "issues": 0,
+    "repaired": 0,
+    "suspended": 0,
+    "unstable": 0,
+    "created": 1,
+    "cleaned": 1,
+    "cleanup_verified": 1,
+    "cleanup_unknown": 0,
+    "cleanup_failed": 0,
+    "final": {
+      "passed": 1
+    }
+  }
+}

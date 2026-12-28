@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "status": "blocked",
+  "goal": 3,
+  "streak": 0,
+  "workers": 1,
+  "repair_workers": 1,
+  "variant": "intermittent",
+  "proposer": "reference",
+  "seconds": 1.0,
+  "total": 1,
+  "waves": [
+    {
+      "name": "wave-01",
+      "seconds": 1.0,
+      "groups": 1,
+      "problems": [],
+      "ok": false,
+      "cases": [
+        {
+          "id": "PRINT-01",
+          "title": "Apply a studio discount",
+          "feature": "checkout",
+          "status": "unstable",
+          "history": [
+            "failed",
+            "passed"
+          ],
+          "reason": "locator-review",
+          "folder": "wave-01/shard-001",
+          "failures": [
+            {
+              "attempt": 1,
+              "id": "op-002",
+              "step": "choose",
+              "kind": "click",
+              "label": "Add one print",
+              "source": "test_offer.py:8",
+              "status": "failed",
+              "error": "TimeoutError",
+              "error_category": "timeout"
+            }
+          ],
+          "cleanup": "verified"
+        }
+      ]
+    }
+  ],
+  "issues": [
+    {
+      "id": "PRINT-01",
+      "feature": "checkout",
+      "wave": "wave-01",
+      "folder": "review-0001",
+      "reason": "locator-review",
+      "status": "unstable",
+      "result": "review",
+      "references": [
+        "offers.md#L12"
+      ],
+      "retrieval": {
+        "mode": "lexical",
+        "routes": [
+          "lexical"
+        ],
+        "status": "ok",
+        "rerank": false,
+        "hits": []
+      },
+      "diagnosis": {
+        "category": "locator drift",
+        "confidence": 0.9,
+        "first_failure": "click · Add one print · choose · TimeoutError",
+        "evidence": [
+          {
+            "attempt": 1,
+            "kind": "click",
+            "label": "Add one print",
+            "error": "TimeoutError",
+            "error_category": "timeout"
+          }
+        ],
+        "repair_policy": "allow-locator-candidate"
+      },
+      "attempts": []
+    }
+  ],
+  "summary": {
+    "schema": 1,
+    "status": "blocked",
+    "goal": 3,
+    "streak": 0,
+    "workers": 1,
+    "repair_workers": 1,
+    "variant": "intermittent",
+    "proposer": "reference",
+    "seconds": 1.0,
+    "total": 1,
+    "waves": 1,
+    "issues": 1,
+    "repaired": 0,
+    "suspended": 0,
+    "unstable": 1,
+    "created": 1,
+    "cleaned": 1,
+    "cleanup_verified": 1,
+    "cleanup_unknown": 0,
+    "cleanup_failed": 0,
+    "final": {
+      "unstable": 1
+    }
+  }
+}

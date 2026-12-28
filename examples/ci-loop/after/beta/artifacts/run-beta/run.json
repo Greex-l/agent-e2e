@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "environment": "base",
+  "ok": true,
+  "exits": [
+    0
+  ],
+  "attempts": [
+    {
+      "folder": "attempt-01",
+      "exit": 0,
+      "cases": []
+    }
+  ],
+  "cases": [
+    {
+      "case": "PRINT-02",
+      "status": "passed",
+      "history": [
+        "passed"
+      ],
+      "reason": "passed",
+      "failures": []
+    }
+  ]
+}
